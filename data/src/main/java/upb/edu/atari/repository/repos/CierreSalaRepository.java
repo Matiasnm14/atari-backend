@@ -6,6 +6,8 @@ import org.springframework.stereotype.Repository;
 
 import upb.edu.atari.repository.entity.CierreSala;
 
+import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -24,6 +26,32 @@ public class CierreSalaRepository {
 
     public Optional<CierreSala> buscar(UUID id, LockModeType lockMode) {
         return Optional.ofNullable(entityManager.find(CierreSala.class, id, lockMode));
+    }
+
+    public Optional<UUID> buscarSalaId(UUID id) {
+        return Optional.ofNullable(entityManager.createQuery(
+                "select cierre.salaId from CierreSala cierre where cierre.id = :id", UUID.class)
+                .setParameter("id", id)
+                .getSingleResultOrNull());
+    }
+
+    public List<CierreSala> listarPorSala(UUID salaId) {
+        return entityManager.createQuery("""
+                from CierreSala cierre where cierre.salaId = :salaId order by cierre.inicio
+                """, CierreSala.class)
+                .setParameter("salaId", salaId)
+                .getResultList();
+    }
+
+    public List<CierreSala> buscarSolapados(UUID salaId, Instant inicio, Instant fin) {
+        return entityManager.createQuery("""
+                from CierreSala cierre
+                where cierre.salaId = :salaId and cierre.fin > :inicio and cierre.inicio < :fin
+                """, CierreSala.class)
+                .setParameter("salaId", salaId)
+                .setParameter("inicio", inicio)
+                .setParameter("fin", fin)
+                .getResultList();
     }
 
     public void eliminar(CierreSala entity) {

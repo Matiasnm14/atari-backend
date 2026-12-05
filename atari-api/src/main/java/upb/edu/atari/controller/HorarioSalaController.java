@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
@@ -17,16 +18,23 @@ import upb.edu.atari.repository.dto.HorarioSalaRequest;
 import upb.edu.atari.repository.dto.HorarioSalaResponse;
 import upb.edu.atari.service.HorarioSalaService;
 
+import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/gestion/horarios-sala")
-@SecurityRequirement(name = "crudBasic")
+@SecurityRequirement(name = "sesionAtari")
 public class HorarioSalaController {
     private final HorarioSalaService service;
 
     public HorarioSalaController(HorarioSalaService service) {
         this.service = service;
+    }
+
+    @GetMapping
+    public List<HorarioSalaResponse> listar(@RequestParam UUID salaId) {
+        return service.listar(salaId);
     }
 
     @PostMapping
@@ -47,14 +55,16 @@ public class HorarioSalaController {
     @PutMapping("/{id}")
     public HorarioSalaResponse actualizar(
             @PathVariable UUID id,
-            @Valid @RequestBody HorarioSalaRequest datos
+            @Valid @RequestBody HorarioSalaRequest datos,
+            @RequestParam(required = false) Set<UUID> reservasAceptadas
     ) {
-        return service.actualizar(id, datos);
+        return service.actualizar(id, datos, reservasAceptadas);
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> eliminar(@PathVariable UUID id) {
-        service.eliminar(id);
+    public ResponseEntity<Void> eliminar(@PathVariable UUID id,
+                                         @RequestParam(required = false) Set<UUID> reservasAceptadas) {
+        service.eliminar(id, reservasAceptadas);
         return ResponseEntity.noContent().build();
     }
 }

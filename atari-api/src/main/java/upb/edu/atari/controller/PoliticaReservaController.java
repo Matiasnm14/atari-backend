@@ -21,7 +21,7 @@ import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/gestion/politicas")
-@SecurityRequirement(name = "crudBasic")
+@SecurityRequirement(name = "sesionAtari")
 public class PoliticaReservaController {
     private final PoliticaReservaService service;
 

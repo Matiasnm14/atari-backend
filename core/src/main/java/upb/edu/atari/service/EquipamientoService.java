@@ -10,6 +10,7 @@ import upb.edu.atari.repository.entity.Equipamiento;
 import upb.edu.atari.repository.repos.EquipamientoRepository;
 import upb.edu.atari.service.exception.RecursoNoEncontradoException;
 
+import java.util.List;
 import java.util.UUID;
 
 @Service
@@ -19,6 +20,11 @@ public class EquipamientoService {
 
     public EquipamientoService(EquipamientoRepository repository) {
         this.repository = repository;
+    }
+
+    @Transactional(readOnly = true)
+    public List<EquipamientoResponse> listar() {
+        return repository.listar().stream().map(EquipamientoResponse::new).toList();
     }
 
     public EquipamientoResponse crear(EquipamientoRequest datos) {

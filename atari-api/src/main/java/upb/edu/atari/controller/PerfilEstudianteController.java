@@ -22,7 +22,7 @@ import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/gestion/perfiles-estudiante")
-@SecurityRequirement(name = "crudBasic")
+@SecurityRequirement(name = "sesionAtari")
 public class PerfilEstudianteController {
     private final PerfilEstudianteService service;
 

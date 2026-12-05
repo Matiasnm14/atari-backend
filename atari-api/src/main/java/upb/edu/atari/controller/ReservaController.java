@@ -21,7 +21,7 @@ import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/gestion/reservas")
-@SecurityRequirement(name = "crudBasic")
+@SecurityRequirement(name = "sesionAtari")
 public class ReservaController {
     private final ReservaService service;
 

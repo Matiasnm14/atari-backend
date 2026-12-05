@@ -21,7 +21,7 @@ import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/gestion/suspensiones-estudiante")
-@SecurityRequirement(name = "crudBasic")
+@SecurityRequirement(name = "sesionAtari")
 public class SuspensionEstudianteController {
     private final SuspensionEstudianteService service;
 

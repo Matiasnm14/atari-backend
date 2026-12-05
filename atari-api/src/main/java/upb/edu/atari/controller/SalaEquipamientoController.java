@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
@@ -18,16 +19,22 @@ import upb.edu.atari.repository.dto.SalaEquipamientoRequest;
 import upb.edu.atari.repository.dto.SalaEquipamientoResponse;
 import upb.edu.atari.service.SalaEquipamientoService;
 
+import java.util.List;
 import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/gestion/salas-equipamientos")
-@SecurityRequirement(name = "crudBasic")
+@SecurityRequirement(name = "sesionAtari")
 public class SalaEquipamientoController {
     private final SalaEquipamientoService service;
 
     public SalaEquipamientoController(SalaEquipamientoService service) {
         this.service = service;
+    }
+
+    @GetMapping
+    public List<SalaEquipamientoResponse> listar(@RequestParam UUID salaId) {
+        return service.listar(salaId);
     }
 
     @PostMapping

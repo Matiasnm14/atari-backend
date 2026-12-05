@@ -6,6 +6,7 @@ import org.springframework.stereotype.Repository;
 
 import upb.edu.atari.repository.entity.PoliticaReserva;
 
+import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -24,6 +25,18 @@ public class PoliticaReservaRepository {
 
     public Optional<PoliticaReserva> buscar(UUID id, LockModeType lockMode) {
         return Optional.ofNullable(entityManager.find(PoliticaReserva.class, id, lockMode));
+    }
+
+    public Optional<PoliticaReserva> buscarVigente(Instant ahora) {
+        return Optional.ofNullable(entityManager.createQuery("""
+                select politica from PoliticaReserva politica
+                where politica.vigenteDesde <= :ahora
+                order by politica.vigenteDesde desc
+                """, PoliticaReserva.class)
+                .setParameter("ahora", ahora)
+                .setLockMode(LockModeType.PESSIMISTIC_READ)
+                .setMaxResults(1)
+                .getSingleResultOrNull());
     }
 
     public void eliminar(PoliticaReserva entity) {

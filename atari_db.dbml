@@ -55,6 +55,11 @@ Table perfiles_estudiante {
   }
 }
 
+Table credenciales_demo {
+  usuario_id uuid [pk]
+  hash_contrasena varchar(255) [not null, note: 'Hash de la contraseña de una cuenta ficticia. Solo se carga en demo y pruebas.']
+}
+
 // HU-02 a HU-04: catálogo, equipamiento, horarios y cierres.
 Table salas {
   id uuid [pk]
@@ -234,6 +239,7 @@ Table suspensiones_estudiante {
 }
 
 Ref: usuarios_universitarios.id - perfiles_estudiante.usuario_id
+Ref: credenciales_demo.usuario_id - usuarios_universitarios.id [delete: cascade]
 Ref: salas_equipamientos.sala_id > salas.id
 Ref: salas_equipamientos.equipamiento_id > equipamientos.id
 Ref: horarios_sala.sala_id > salas.id

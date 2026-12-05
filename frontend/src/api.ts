@@ -1,0 +1,53 @@
+export type Sesion = { nombreCompleto: string; esGestor: boolean }
+export type Sala = {
+  id: string; codigo: string; nombre: string; ubicacion: string; capacidad: number; habilitada: boolean
+}
+export type Horario = { id: string; diaSemana: number; abre: string; cierra: string }
+export type Cierre = { id: string; inicio: string; fin: string; motivo: string }
+export type Equipo = { id: string; nombre: string }
+export type Asignacion = { equipamientoId: string; cantidad: number }
+export type Franja = { inicio: string; fin: string; estado: 'LIBRE' | 'OCUPADA' | 'NO_HABILITADA' }
+export type ReservaAfectada = { id: string; inicio: string; fin: string }
+export type Accion = {
+  metodo: 'POST' | 'PUT' | 'DELETE'
+  ruta: string
+  datos?: Record<string, unknown>
+}
+
+export class ErrorApi extends Error {
+  constructor(
+    readonly estado: number,
+    readonly problema: { codigo?: string; detail?: string; reservasAfectadas?: ReservaAfectada[] },
+  ) {
+    super(problema.detail || `No se pudo completar la solicitud (${estado}).`)
+  }
+}
+
+export async function api<T>(ruta: string, opciones?: RequestInit): Promise<T> {
+  const respuesta = await fetch(ruta, opciones)
+  if (!respuesta.ok) {
+    throw new ErrorApi(respuesta.status, await respuesta.json().catch(() => ({})))
+  }
+  return respuesta.status === 204 ? undefined as T : await respuesta.json() as T
+}
+
+export async function ejecutar<T>(accion: Accion, aceptadas: string[] = []): Promise<T> {
+  await api('/api/auth/csrf')
+  const token = document.cookie.split('; ').find(cookie => cookie.startsWith('XSRF-TOKEN='))?.slice(11)
+  if (!token) {
+    throw new Error('No se pudo obtener la protección de sesión. Recarga la página.')
+  }
+  const url = new URL(accion.ruta, window.location.origin)
+  for (const id of aceptadas) {
+    url.searchParams.append('reservasAceptadas', id)
+  }
+  return api<T>(url.pathname + url.search, {
+    method: accion.metodo,
+    headers: { 'Content-Type': 'application/json', 'X-XSRF-TOKEN': decodeURIComponent(token) },
+    body: accion.datos ? JSON.stringify(accion.datos) : undefined,
+  })
+}
+
+export function mensaje(error: unknown): string {
+  return error instanceof Error ? error.message : 'Ocurrió un error en la solicitud.'
+}

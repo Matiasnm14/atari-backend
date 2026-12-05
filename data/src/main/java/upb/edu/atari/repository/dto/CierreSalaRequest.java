@@ -11,7 +11,6 @@ public record CierreSalaRequest(
         @NotNull UUID salaId,
         @NotNull Instant inicio,
         @NotNull Instant fin,
-        @NotBlank @Size(max = 250) String motivo,
-        @NotNull UUID registradoPor
+        @NotBlank @Size(max = 250) String motivo
 ) {
 }

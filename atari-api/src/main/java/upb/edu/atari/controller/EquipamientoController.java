@@ -17,16 +17,22 @@ import upb.edu.atari.repository.dto.EquipamientoRequest;
 import upb.edu.atari.repository.dto.EquipamientoResponse;
 import upb.edu.atari.service.EquipamientoService;
 
+import java.util.List;
 import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/gestion/equipamientos")
-@SecurityRequirement(name = "crudBasic")
+@SecurityRequirement(name = "sesionAtari")
 public class EquipamientoController {
     private final EquipamientoService service;
 
     public EquipamientoController(EquipamientoService service) {
         this.service = service;
+    }
+
+    @GetMapping
+    public List<EquipamientoResponse> listar() {
+        return service.listar();
     }
 
     @PostMapping

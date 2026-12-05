@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
@@ -17,16 +18,23 @@ import upb.edu.atari.repository.dto.SalaRequest;
 import upb.edu.atari.repository.dto.SalaResponse;
 import upb.edu.atari.service.SalaService;
 
+import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/gestion/salas")
-@SecurityRequirement(name = "crudBasic")
+@SecurityRequirement(name = "sesionAtari")
 public class SalaController {
     private final SalaService service;
 
     public SalaController(SalaService service) {
         this.service = service;
+    }
+
+    @GetMapping
+    public List<SalaResponse> listar() {
+        return service.listar();
     }
 
     @PostMapping
@@ -47,9 +55,10 @@ public class SalaController {
     @PutMapping("/{id}")
     public SalaResponse actualizar(
             @PathVariable UUID id,
-            @Valid @RequestBody SalaRequest datos
+            @Valid @RequestBody SalaRequest datos,
+            @RequestParam(required = false) Set<UUID> reservasAceptadas
     ) {
-        return service.actualizar(id, datos);
+        return service.actualizar(id, datos, reservasAceptadas);
     }
 
     @DeleteMapping("/{id}")

@@ -8,26 +8,33 @@ import upb.edu.atari.repository.dto.HorarioSalaRequest;
 import upb.edu.atari.repository.dto.HorarioSalaResponse;
 import upb.edu.atari.repository.entity.HorarioSala;
 import upb.edu.atari.repository.repos.HorarioSalaRepository;
+import upb.edu.atari.service.exception.ConflictoCatalogoException;
+import upb.edu.atari.service.exception.IntervaloCatalogoInvalidoException;
 import upb.edu.atari.service.exception.RecursoNoEncontradoException;
 
+import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 @Service
 @Transactional
 public class HorarioSalaService {
     private final HorarioSalaRepository repository;
+    private final CalendarioSalaService calendario;
 
-    public HorarioSalaService(HorarioSalaRepository repository) {
+    public HorarioSalaService(HorarioSalaRepository repository, CalendarioSalaService calendario) {
         this.repository = repository;
+        this.calendario = calendario;
+    }
+
+    @Transactional(readOnly = true)
+    public List<HorarioSalaResponse> listar(UUID salaId) {
+        return repository.listarPorSala(salaId).stream().map(HorarioSalaResponse::new).toList();
     }
 
     public HorarioSalaResponse crear(HorarioSalaRequest datos) {
-        var entity = new HorarioSala(
-                datos.salaId(),
-                datos.diaSemana(),
-                datos.abre(),
-                datos.cierra()
-        );
+        calendario.bloquearSalas(datos.salaId());
+        var entity = horarioPropuesto(datos);
         repository.crear(entity);
         return new HorarioSalaResponse(entity);
     }
@@ -39,9 +46,12 @@ public class HorarioSalaService {
         return new HorarioSalaResponse(entity);
     }
 
-    public HorarioSalaResponse actualizar(UUID id, HorarioSalaRequest datos) {
-        var entity = repository.buscar(id, LockModeType.PESSIMISTIC_WRITE)
+    public HorarioSalaResponse actualizar(UUID id, HorarioSalaRequest datos, Set<UUID> reservasAceptadas) {
+        UUID salaAnterior = repository.buscarSalaId(id)
                 .orElseThrow(RecursoNoEncontradoException::new);
+        calendario.bloquearSalas(salaAnterior, datos.salaId());
+        var entity = obtenerBloqueado(id, salaAnterior);
+        calendario.advertirCambioDeHorario(salaAnterior, entity, horarioPropuesto(datos), reservasAceptadas);
         entity.actualizar(
                 datos.salaId(),
                 datos.diaSemana(),
@@ -51,9 +61,27 @@ public class HorarioSalaService {
         return new HorarioSalaResponse(entity);
     }
 
-    public void eliminar(UUID id) {
+    public void eliminar(UUID id, Set<UUID> reservasAceptadas) {
+        UUID salaId = repository.buscarSalaId(id).orElseThrow(RecursoNoEncontradoException::new);
+        calendario.bloquearSalas(salaId);
+        var entity = obtenerBloqueado(id, salaId);
+        calendario.advertirCambioDeHorario(salaId, entity, null, reservasAceptadas);
+        repository.eliminar(entity);
+    }
+
+    private HorarioSala obtenerBloqueado(UUID id, UUID salaEsperada) {
         var entity = repository.buscar(id, LockModeType.PESSIMISTIC_WRITE)
                 .orElseThrow(RecursoNoEncontradoException::new);
-        repository.eliminar(entity);
+        if (!salaEsperada.equals(entity.getSalaId())) {
+            throw new ConflictoCatalogoException("CATALOGO_MODIFICADO", "El horario cambió. Recarga el catálogo.");
+        }
+        return entity;
+    }
+
+    private HorarioSala horarioPropuesto(HorarioSalaRequest datos) {
+        if (!datos.abre().isBefore(datos.cierra())) {
+            throw new IntervaloCatalogoInvalidoException();
+        }
+        return new HorarioSala(datos.salaId(), datos.diaSemana(), datos.abre(), datos.cierra());
     }
 }

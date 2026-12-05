@@ -6,6 +6,7 @@ import org.springframework.stereotype.Repository;
 
 import upb.edu.atari.repository.entity.Equipamiento;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -24,6 +25,11 @@ public class EquipamientoRepository {
 
     public Optional<Equipamiento> buscar(UUID id, LockModeType lockMode) {
         return Optional.ofNullable(entityManager.find(Equipamiento.class, id, lockMode));
+    }
+
+    public List<Equipamiento> listar() {
+        return entityManager.createQuery("from Equipamiento equipo order by equipo.nombre", Equipamiento.class)
+                .getResultList();
     }
 
     public void eliminar(Equipamiento entity) {

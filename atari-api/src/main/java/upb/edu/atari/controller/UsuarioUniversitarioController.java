@@ -21,7 +21,7 @@ import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/gestion/usuarios-universitarios")
-@SecurityRequirement(name = "crudBasic")
+@SecurityRequirement(name = "sesionAtari")
 public class UsuarioUniversitarioController {
     private final UsuarioUniversitarioService service;
 

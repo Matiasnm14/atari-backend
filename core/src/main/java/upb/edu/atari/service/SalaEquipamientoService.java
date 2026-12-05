@@ -12,6 +12,7 @@ import upb.edu.atari.repository.entityid.SalaEquipamientoId;
 import upb.edu.atari.repository.repos.SalaEquipamientoRepository;
 import upb.edu.atari.service.exception.RecursoNoEncontradoException;
 
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -22,6 +23,11 @@ public class SalaEquipamientoService {
 
     public SalaEquipamientoService(SalaEquipamientoRepository repository) {
         this.repository = repository;
+    }
+
+    @Transactional(readOnly = true)
+    public List<SalaEquipamientoResponse> listar(UUID salaId) {
+        return repository.listarPorSala(salaId).stream().map(SalaEquipamientoResponse::new).toList();
     }
 
     public SalaEquipamientoResponse crear(SalaEquipamientoCreacionRequest datos) {
