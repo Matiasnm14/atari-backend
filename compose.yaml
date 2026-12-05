@@ -1,0 +1,19 @@
+services:
+  db:
+    image: postgres:15
+    environment:
+      POSTGRES_DB: atari
+      POSTGRES_USER: atari
+      POSTGRES_PASSWORD: atari_dev
+    ports:
+      - "127.0.0.1:${ATARI_DB_PORT:-5433}:5432"
+    volumes:
+      - atari_db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "atari", "-d", "atari"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+volumes:
+  atari_db:

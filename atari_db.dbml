@@ -1,0 +1,275 @@
+Project reserva_salas_upb {
+  database_type: 'PostgreSQL'
+  Note: '''
+    Modelo inicial del nuevo servicio web de reservas de la UPB, basado en U2-S15.
+    Las reservas y los cierres usan intervalos [inicio, fin). Los horarios semanales se interpretan en America/La_Paz.
+    La disponibilidad se calcula con la sala habilitada, su horario, los cierres y las reservas confirmadas.
+    La aplicación genera los UUID de identificadores propios y de constancias antes de persistir.
+    La integración institucional y el acceso desde fuera del campus requieren autorización de la UPB.
+  '''
+}
+
+Enum estado_habilitacion {
+  pendiente
+  habilitado
+  no_habilitado
+}
+
+Enum estado_reserva {
+  confirmada
+  cancelada
+}
+
+Enum periodo_cupo {
+  dia
+  semana
+  mes
+}
+
+Enum accion_reserva {
+  confirmacion
+  modificacion
+  cancelacion
+}
+
+// HU-01: identidad de estudiantes y personal, y elegibilidad de estudiantes.
+Table usuarios_universitarios {
+  id uuid [pk]
+  codigo_universitario varchar(40) [not null, unique, note: 'Código institucional. Para estudiantes, su código de estudiante. Se almacena como texto para conservar ceros iniciales y letras.']
+  nombre_completo varchar(160)
+  es_gestor boolean [not null, default: false, note: 'Permiso asignado conforme a la política institucional. Puede coexistir con un perfil de estudiante.']
+  activo boolean [not null, default: true]
+
+  checks {
+    `length(trim(codigo_universitario)) > 0` [name: 'codigo_universitario_no_vacio']
+  }
+}
+
+Table perfiles_estudiante {
+  usuario_id uuid [pk]
+  habilitacion estado_habilitacion [not null, default: 'pendiente']
+  verificado_en timestamptz [note: 'Fecha de la última comprobación exitosa con la fuente institucional autorizada.']
+
+  checks {
+    `habilitacion = 'pendiente' OR verificado_en IS NOT NULL` [name: 'habilitacion_verificada']
+  }
+}
+
+// HU-02 a HU-04: catálogo, equipamiento, horarios y cierres.
+Table salas {
+  id uuid [pk]
+  codigo varchar(30) [not null, unique]
+  nombre varchar(120) [not null]
+  ubicacion varchar(160) [not null]
+  capacidad integer [not null]
+  habilitada boolean [not null, default: true]
+
+  checks {
+    `capacidad > 0` [name: 'sala_capacidad_positiva']
+  }
+}
+
+Table equipamientos {
+  id uuid [pk]
+  nombre varchar(100) [not null, unique]
+}
+
+Table salas_equipamientos {
+  sala_id uuid [not null]
+  equipamiento_id uuid [not null]
+  cantidad integer [not null, default: 1]
+
+  indexes {
+    (sala_id, equipamiento_id) [pk]
+  }
+
+  checks {
+    `cantidad > 0` [name: 'equipamiento_cantidad_positiva']
+  }
+}
+
+Table horarios_sala {
+  id uuid [pk]
+  sala_id uuid [not null]
+  dia_semana smallint [not null, note: 'ISO: 1 = lunes, 7 = domingo. Una apertura que cruza medianoche se divide en dos tramos.']
+  abre time [not null]
+  cierra time [not null]
+
+  indexes {
+    (sala_id, dia_semana, abre, cierra) [unique]
+  }
+
+  checks {
+    `dia_semana BETWEEN 1 AND 7` [name: 'horario_dia_valido']
+    `abre < cierra` [name: 'horario_intervalo_valido']
+  }
+}
+
+Table cierres_sala {
+  id uuid [pk]
+  sala_id uuid [not null]
+  inicio timestamptz [not null]
+  fin timestamptz [not null]
+  motivo varchar(250) [not null]
+  registrado_por uuid [not null]
+  registrado_en timestamptz [not null, default: `now()`]
+
+  indexes {
+    (sala_id, inicio)
+  }
+
+  checks {
+    `inicio < fin` [name: 'cierre_intervalo_valido']
+  }
+}
+
+// HU-08 y HU-09: reglas aprobadas, sin fijar valores institucionales en el modelo.
+Table politicas_reserva {
+  id uuid [pk]
+  vigente_desde timestamptz [not null, unique, note: 'Política general. Se aplica la más reciente publicada que ya entró en vigor. Cada cambio crea una versión.']
+  duracion_max_min integer
+  anticipacion_minima_min integer
+  anticipacion_maxima_min integer
+  max_reservas_simultaneas integer
+  max_reservas_por_periodo integer
+  periodo periodo_cupo
+  plazo_cancelacion_min integer [note: 'Minutos mínimos de antelación al comienzo de la reserva.']
+  plazo_modificacion_min integer [note: 'Minutos mínimos de antelación al comienzo de la reserva.']
+  publicado_por uuid [not null]
+  publicado_en timestamptz [not null, default: `now()`]
+
+  Note: 'Los límites son opcionales según la política aprobada. NULL indica que el límite no se aplica en esa versión. La versión y sus parámetros deben conservarse tras su publicación.'
+
+  checks {
+    `vigente_desde >= publicado_en` [name: 'politica_sin_retroactividad']
+    `duracion_max_min > 0 AND max_reservas_simultaneas > 0 AND max_reservas_por_periodo > 0` [name: 'politica_topes_positivos']
+    `anticipacion_minima_min >= 0 AND anticipacion_maxima_min >= 0 AND plazo_cancelacion_min >= 0 AND plazo_modificacion_min >= 0` [name: 'politica_plazos_validos']
+    `anticipacion_maxima_min >= anticipacion_minima_min` [name: 'politica_anticipacion_ordenada']
+    `(max_reservas_por_periodo IS NULL) = (periodo IS NULL)` [name: 'politica_cupo_con_periodo']
+  }
+}
+
+// HU-05, HU-06, HU-09 y HU-11: registro de reservas, constancias, cambios y reportes.
+Table reservas {
+  id uuid [pk]
+  codigo_constancia uuid [not null, unique, note: 'Referencia de la constancia. Se comunica al estudiante después del commit. No concede acceso por sí sola.']
+  estudiante_id uuid [not null]
+  sala_id uuid [not null]
+  politica_reserva_id uuid [not null]
+  inicio timestamptz [not null]
+  fin timestamptz [not null]
+  estado estado_reserva [not null, default: 'confirmada']
+  confirmada_en timestamptz [not null, default: `now()`]
+  cancelada_en timestamptz
+
+  indexes {
+    (sala_id, estado, inicio)
+    (estudiante_id, estado, inicio)
+    (inicio, estado)
+  }
+
+  checks {
+    `inicio < fin` [name: 'reserva_intervalo_valido']
+    `(estado = 'cancelada') = (cancelada_en IS NOT NULL)` [name: 'reserva_cancelacion_consistente']
+    `cancelada_en >= confirmada_en` [name: 'reserva_cancelacion_cronologica']
+  }
+
+  Note: 'La constancia se obtiene de la reserva guardada. Una modificación conserva su ID y código. Los reportes se calculan desde esta tabla por sala, período y estado.'
+}
+
+// HU-09 y HU-10: guardar el cambio y su evento en una misma transacción.
+Table historial_reserva {
+  id uuid [pk]
+  reserva_id uuid [not null]
+  actor_id uuid [not null]
+  accion accion_reserva [not null]
+  fecha timestamptz [not null, default: `now()`]
+  motivo varchar(250) [note: 'Obligatorio para intervenciones administrativas.']
+  antes jsonb [note: 'Estado y datos de la reserva antes de la operación. Vacío al confirmar por primera vez.']
+  despues jsonb [not null, note: 'Estado, sala y franja después de la operación. Excluir datos personales y secretos.']
+
+  indexes {
+    (reserva_id, fecha, id)
+  }
+}
+
+// HU-07: el fallo puede existir aunque la reserva no se haya guardado.
+Table incidencias_tecnicas {
+  id uuid [pk]
+  codigo_correlacion uuid [not null]
+  reserva_id uuid
+  operacion varchar(50) [not null]
+  codigo_error varchar(50) [not null]
+  detalle_seguro varchar(500) [note: 'Mensaje depurado. Excluir credenciales, tokens y datos personales.']
+  ocurrida_en timestamptz [not null, default: `now()`]
+
+  indexes {
+    codigo_correlacion
+    ocurrida_en
+  }
+}
+
+// HU-13: funcionalidad condicionada a una política aprobada por la UPB.
+Table suspensiones_estudiante {
+  id uuid [pk]
+  estudiante_id uuid [not null]
+  aplicada_por uuid [not null]
+  registrada_en timestamptz [not null, default: `now()`]
+  motivo varchar(250) [not null]
+  inicio timestamptz [not null]
+  fin timestamptz [not null]
+  levantada_en timestamptz
+  levantada_por uuid
+  motivo_levantamiento varchar(250)
+
+  indexes {
+    (estudiante_id, inicio)
+  }
+
+  checks {
+    `inicio < fin` [name: 'suspension_intervalo_valido']
+    `levantada_en >= registrada_en` [name: 'suspension_levantamiento_cronologico']
+    `(levantada_en IS NULL) = (levantada_por IS NULL) AND (levantada_en IS NULL) = (motivo_levantamiento IS NULL)` [name: 'suspension_levantamiento_completo']
+  }
+}
+
+Ref: usuarios_universitarios.id - perfiles_estudiante.usuario_id
+Ref: salas_equipamientos.sala_id > salas.id
+Ref: salas_equipamientos.equipamiento_id > equipamientos.id
+Ref: horarios_sala.sala_id > salas.id
+Ref: cierres_sala.sala_id > salas.id
+Ref: cierres_sala.registrado_por > usuarios_universitarios.id
+Ref: politicas_reserva.publicado_por > usuarios_universitarios.id
+Ref: reservas.estudiante_id > perfiles_estudiante.usuario_id
+Ref: reservas.sala_id > salas.id
+Ref: reservas.politica_reserva_id > politicas_reserva.id
+Ref: historial_reserva.reserva_id > reservas.id
+Ref: historial_reserva.actor_id > usuarios_universitarios.id
+Ref: incidencias_tecnicas.reserva_id > reservas.id
+Ref: suspensiones_estudiante.estudiante_id > perfiles_estudiante.usuario_id
+Ref: suspensiones_estudiante.aplicada_por > usuarios_universitarios.id
+Ref: suspensiones_estudiante.levantada_por > usuarios_universitarios.id
+
+// HU-12: el acceso externo se define en el despliegue y en la política de red.
+// El código universitario identifica al usuario. La autenticación debe verificar
+// su identidad mediante el mecanismo que autorice la UPB.
+
+/*
+  Migración PostgreSQL V2__evitar_solapamiento_de_reservas.sql: HU-05 y HU-09.
+  La restricción impide solapamientos incluso con solicitudes concurrentes.
+  Las reservas canceladas liberan la franja y las consecutivas son válidas.
+
+  CREATE EXTENSION IF NOT EXISTS btree_gist;
+  ALTER TABLE reservas
+    ADD CONSTRAINT reservas_confirmadas_sin_solapamiento
+    EXCLUDE USING gist (
+      sala_id WITH =,
+      tstzrange(inicio, fin, '[)') WITH &&
+    ) WHERE (estado = 'confirmada');
+
+  En el servicio, validar identidad, permisos, cierres y cupos antes de
+  confirmar o modificar. Serializar operaciones que afecten los cupos del
+  mismo estudiante y coordinar reservas, cierres y cambios de horario con
+  un bloqueo común por sala. Si se afecta más de una sala, bloquearlas en
+  orden de ID. Avisar al gestor si un cierre afecta reservas confirmadas.
+*/
