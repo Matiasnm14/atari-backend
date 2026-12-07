@@ -117,12 +117,18 @@ class SecurityConfiguration {
                         }))
                 .authorizeHttpRequests(requests -> {
                     requests.dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
-                            .requestMatchers(HttpMethod.GET, "/api/auth/csrf", "/swagger-ui.html", "/swagger-ui/**",
+                            .requestMatchers(HttpMethod.GET, "/api/auth/csrf", "/api/salud", "/swagger-ui.html", "/swagger-ui/**",
                                     "/v3/api-docs", "/v3/api-docs/**", "/v3/api-docs.yaml").permitAll()
                             .requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll()
                             .requestMatchers(HttpMethod.GET, "/api/auth/me").authenticated()
                             .requestMatchers(HttpMethod.POST, "/api/auth/logout").authenticated()
-                            .requestMatchers(HttpMethod.GET, "/api/salas", "/api/salas/*/disponibilidad").authenticated()
+                            .requestMatchers(HttpMethod.GET, "/api/salas", "/api/salas/*",
+                                    "/api/salas/*/disponibilidad").authenticated()
+                            .requestMatchers(HttpMethod.GET, "/api/reservas", "/api/reservas/*/constancia")
+                            .access((authentication, context) -> new AuthorizationDecision(
+                                    authentication.get().getPrincipal() instanceof UUID usuarioId
+                                            && identidad.obtenerActiva(usuarioId)
+                                            .filter(cuenta -> cuenta.habilitacion() != null).isPresent()))
                             .requestMatchers(confirmarReserva).authenticated();
                     if (crudDisponible) {
                         requests.requestMatchers("/api/gestion/**").access((authentication, context) ->

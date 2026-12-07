@@ -166,7 +166,10 @@ Adoptar las rutas y convenciones existentes si el repositorio ya las define. Aco
 
 **Implementación.** Ofrecer en el panel la publicación de políticas con duración máxima, anticipación y cantidad por período. Validar límites y coherencia de parámetros. Aplicar la política vigente al confirmar y devolver la regla que incumplió la solicitud. Tratar los límites opcionales según los campos del DBML.
 
-**Aceptación (CA-12 y PF-08).** Un gestor cambia una regla desde el panel. Las nuevas solicitudes se evalúan con esa versión cuando entra en vigor y los rechazos explican el motivo. Las reservas previas conservan sus datos.
+
+**Política de prueba.** La duración máxima es de 4 horas (240 minutos) para cubrir pausas largas entre clases. Se puede reservar hasta 72 horas antes del inicio de la franja (4320 minutos), medidas desde el momento de la solicitud. El cupo es de una reserva vigente por estudiante por día.
+
+**Aceptación (CA-12 y PF-08).** Un gestor cambia una regla desde el panel. Las nuevas solicitudes se evalúan con esa versión cuando entra en vigor y los rechazos explican el motivo. Las reservas previas conservan sus datos. Con una sala libre y cupo disponible, se admite una reserva de exactamente 4 horas solicitada con exactamente 72 horas de anticipación. Comprobar por separado que superar cualquiera de esos máximos produce un rechazo.
 
 ## 5. Incremento 2
 
@@ -234,7 +237,7 @@ Los umbrales y las condiciones de medición se revisarán con el cliente y el re
 ### Guion de demo del Incremento 1
 
 1. Preparar una única instancia y abrirla desde dos PC con sesiones separadas. Cargar `DEMO-G01` como gestor y estudiantes habilitados `DEMO-E01` de La Paz y `DEMO-E02` de Santa Cruz. Ambas cuentas empiezan sin reservas para la fecha de la demo. Para ensayar la denegación de PF-01, deshabilitar un perfil de prueba después de abrir su sesión y comprobar que su siguiente solicitud recibe `403`.
-2. Cargar Sala A con capacidad seis y proyector. Fijar horario de 09:00 a 12:00 para el día siguiente. Configurar, solo como datos de prueba, duración máxima de 60 minutos, una reserva vigente por estudiante por día y anticipación máxima de 48 horas.
+2. Cargar Sala A con capacidad seis y proyector. Fijar horario de 09:00 a 12:00 para el día siguiente. Configurar, solo como datos de prueba, duración máxima de 4 horas, una reserva vigente por estudiante por día y anticipación máxima de 72 horas.
 3. En la PC 1, el gestor guarda la política y cierra de 11:00 a 12:00. En la PC 2, el estudiante comprueba el cierre y que la franja de 10:00 a 11:00 sigue libre.
 4. En la PC 1, cambiar a `DEMO-E01`. En la PC 2, usar `DEMO-E02`. Ambos seleccionan Sala A de 10:00 a 11:00 y confirman a una señal. Una PC recibe la constancia y la otra el aviso de conflicto. Al recargar, la franja aparece ocupada y la base registra una sola reserva confirmada.
 5. Cerrar mostrando la evidencia reproducible de PF-06. Si la demo se ensaya con un prototipo, identificar el resultado como esperado y registrar por separado las pruebas que se hayan ejecutado realmente.

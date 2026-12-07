@@ -5,7 +5,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import upb.edu.atari.repository.dto.DisponibilidadSalaResponse;
 import upb.edu.atari.repository.dto.DisponibilidadSalaResponse.Franja;
-import upb.edu.atari.repository.dto.SalaResponse;
 import upb.edu.atari.repository.entity.HorarioSala;
 import upb.edu.atari.repository.entity.Reserva;
 import upb.edu.atari.repository.repos.CierreSalaRepository;
@@ -35,7 +34,7 @@ import static upb.edu.atari.repository.dto.DisponibilidadSalaResponse.Estado.OCU
 @Service
 @Transactional(readOnly = true)
 public class CalendarioSalaService {
-    private static final ZoneId ZONA_HORARIA = ZoneId.of("America/La_Paz");
+    static final ZoneId ZONA_HORARIA = ZoneId.of("America/La_Paz");
 
     private final SalaRepository salas;
     private final HorarioSalaRepository horarios;
@@ -48,10 +47,6 @@ public class CalendarioSalaService {
         this.horarios = horarios;
         this.cierres = cierres;
         this.reservas = reservas;
-    }
-
-    public List<SalaResponse> listarHabilitadas() {
-        return salas.listarHabilitadas().stream().map(SalaResponse::new).toList();
     }
 
     public DisponibilidadSalaResponse disponibilidad(UUID salaId, LocalDate fecha) {

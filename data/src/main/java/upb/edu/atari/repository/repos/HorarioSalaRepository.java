@@ -6,8 +6,10 @@ import org.springframework.stereotype.Repository;
 
 import upb.edu.atari.repository.entity.HorarioSala;
 
+import java.time.LocalTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 @Repository
@@ -40,6 +42,20 @@ public class HorarioSalaRepository {
                 """, HorarioSala.class)
                 .setParameter("salaId", salaId)
                 .getResultList();
+    }
+
+    public Set<UUID> salasConHorario(Set<UUID> salaIds, short diaSemana, LocalTime abre, LocalTime cierra) {
+        var ids = entityManager.createQuery("""
+                select horario.salaId from HorarioSala horario
+                where horario.salaId in :salaIds and horario.diaSemana = :diaSemana
+                    and horario.abre = :abre and horario.cierra = :cierra
+                """, UUID.class)
+                .setParameter("salaIds", salaIds)
+                .setParameter("diaSemana", diaSemana)
+                .setParameter("abre", abre)
+                .setParameter("cierra", cierra)
+                .getResultList();
+        return Set.copyOf(ids);
     }
 
     public void eliminar(HorarioSala entity) {

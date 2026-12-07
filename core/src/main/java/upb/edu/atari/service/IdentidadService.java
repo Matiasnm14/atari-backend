@@ -47,7 +47,8 @@ public class IdentidadService {
     public void exigirHabilitacion(UUID estudianteId) {
         buscarActiva(estudianteId, LockModeType.PESSIMISTIC_READ)
                 .orElseThrow(EstudianteNoHabilitadoException::new);
-        if (!puedeReservar(habilitacion(estudianteId, LockModeType.PESSIMISTIC_READ))) {
+        // Las confirmaciones del mismo estudiante se turnan antes de consultar el cupo.
+        if (!puedeReservar(habilitacion(estudianteId, LockModeType.PESSIMISTIC_WRITE))) {
             throw new EstudianteNoHabilitadoException();
         }
     }

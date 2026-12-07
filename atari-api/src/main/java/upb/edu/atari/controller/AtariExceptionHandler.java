@@ -12,7 +12,9 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import upb.edu.atari.service.exception.ConflictoCatalogoException;
 import upb.edu.atari.service.exception.EstudianteNoHabilitadoException;
+import upb.edu.atari.service.exception.FechaNoPermitidaException;
 import upb.edu.atari.service.exception.IntervaloCatalogoInvalidoException;
+import upb.edu.atari.service.exception.LimiteReservaException;
 import upb.edu.atari.service.exception.PoliticaNoVigenteException;
 import upb.edu.atari.service.exception.RecursoNoEncontradoException;
 import upb.edu.atari.service.exception.ReservasAfectadasException;
@@ -70,9 +72,26 @@ class AtariExceptionHandler {
         return problema(HttpStatus.UNPROCESSABLE_CONTENT, "DATOS_INCONSISTENTES", error.getMessage());
     }
 
+    @ExceptionHandler(FechaNoPermitidaException.class)
+    ProblemDetail fechaNoPermitida(FechaNoPermitidaException error) {
+        return problema(HttpStatus.UNPROCESSABLE_CONTENT, "FECHA_NO_PERMITIDA", error.getMessage());
+    }
+
+    @ExceptionHandler(LimiteReservaException.class)
+    ProblemDetail limiteReserva(LimiteReservaException error) {
+        return problema(HttpStatus.UNPROCESSABLE_CONTENT, error.getCodigo(), error.getMessage());
+    }
+
     @ExceptionHandler(RecursoNoEncontradoException.class)
     ProblemDetail recursoNoEncontrado(RecursoNoEncontradoException error) {
         return problema(HttpStatus.NOT_FOUND, "RECURSO_NO_ENCONTRADO", error.getMessage());
+    }
+
+    @ExceptionHandler(RegistroFallosReserva.FalloConfirmacion.class)
+    ProblemDetail falloConfirmacion(RegistroFallosReserva.FalloConfirmacion error) {
+        var problema = problema(HttpStatus.INTERNAL_SERVER_ERROR, RegistroFallosReserva.CODIGO_ERROR, error.getMessage());
+        problema.setProperty("codigoCorrelacion", error.codigoCorrelacion());
+        return problema;
     }
 
     @ExceptionHandler(DataIntegrityViolationException.class)

@@ -1,12 +1,18 @@
-export type Sesion = { nombreCompleto: string; esGestor: boolean }
+export type Sesion = { usuarioId: string; nombreCompleto: string; esGestor: boolean; puedeReservar: boolean }
 export type Sala = {
   id: string; codigo: string; nombre: string; ubicacion: string; capacidad: number; habilitada: boolean
 }
+export type FichaSala = Sala & { equipamiento: (Equipo & { cantidad: number })[] }
 export type Horario = { id: string; diaSemana: number; abre: string; cierra: string }
 export type Cierre = { id: string; inicio: string; fin: string; motivo: string }
 export type Equipo = { id: string; nombre: string }
 export type Asignacion = { equipamientoId: string; cantidad: number }
 export type Franja = { inicio: string; fin: string; estado: 'LIBRE' | 'OCUPADA' | 'NO_HABILITADA' }
+export type ReservaConfirmada = { id: string; inicio: string; fin: string; estado: 'confirmada' }
+export type Constancia = {
+  id: string; codigoConstancia: string; salaId: string; salaNombre: string
+  inicio: string; fin: string; estado: 'confirmada' | 'cancelada'
+}
 export type ReservaAfectada = { id: string; inicio: string; fin: string }
 export type Accion = {
   metodo: 'POST' | 'PUT' | 'DELETE'
@@ -17,7 +23,7 @@ export type Accion = {
 export class ErrorApi extends Error {
   constructor(
     readonly estado: number,
-    readonly problema: { codigo?: string; detail?: string; reservasAfectadas?: ReservaAfectada[] },
+    readonly problema: { codigo?: string; detail?: string; codigoCorrelacion?: string; reservasAfectadas?: ReservaAfectada[] },
   ) {
     super(problema.detail || `No se pudo completar la solicitud (${estado}).`)
   }
@@ -26,6 +32,9 @@ export class ErrorApi extends Error {
 export async function api<T>(ruta: string, opciones?: RequestInit): Promise<T> {
   const respuesta = await fetch(ruta, opciones)
   if (!respuesta.ok) {
+    if (respuesta.status === 401 && !ruta.startsWith('/api/auth/')) {
+      window.dispatchEvent(new Event('atari:sesion-vencida'))
+    }
     throw new ErrorApi(respuesta.status, await respuesta.json().catch(() => ({})))
   }
   return respuesta.status === 204 ? undefined as T : await respuesta.json() as T

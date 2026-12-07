@@ -7,7 +7,6 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
-import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.UuidGenerator;
 import org.hibernate.type.SqlTypes;
@@ -54,10 +53,9 @@ public class PoliticaReserva {
     @Column(name = "plazo_modificacion_min")
     private Integer plazoModificacionMin;
 
-    @Column(name = "publicado_por")
+    @Column(name = "publicado_por", updatable = false)
     private UUID publicadoPor;
 
-    @CreationTimestamp
     @Column(name = "publicado_en", updatable = false)
     private Instant publicadoEn;
 
@@ -74,8 +72,11 @@ public class PoliticaReserva {
             PeriodoCupo periodo,
             Integer plazoCancelacionMin,
             Integer plazoModificacionMin,
-            UUID publicadoPor
+            UUID publicadoPor,
+            Instant publicadoEn
     ) {
+        this.publicadoPor = publicadoPor;
+        this.publicadoEn = publicadoEn;
         actualizar(
                 vigenteDesde,
                 duracionMaxMin,
@@ -85,8 +86,7 @@ public class PoliticaReserva {
                 maxReservasPorPeriodo,
                 periodo,
                 plazoCancelacionMin,
-                plazoModificacionMin,
-                publicadoPor
+                plazoModificacionMin
         );
     }
 
@@ -99,8 +99,7 @@ public class PoliticaReserva {
             Integer maxReservasPorPeriodo,
             PeriodoCupo periodo,
             Integer plazoCancelacionMin,
-            Integer plazoModificacionMin,
-            UUID publicadoPor
+            Integer plazoModificacionMin
     ) {
         this.vigenteDesde = vigenteDesde;
         this.duracionMaxMin = duracionMaxMin;
@@ -111,7 +110,6 @@ public class PoliticaReserva {
         this.periodo = periodo;
         this.plazoCancelacionMin = plazoCancelacionMin;
         this.plazoModificacionMin = plazoModificacionMin;
-        this.publicadoPor = publicadoPor;
     }
 
     public UUID getId() {

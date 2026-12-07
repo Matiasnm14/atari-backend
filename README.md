@@ -9,7 +9,7 @@ Con Java 21 y Docker Compose, ejecuta estos comandos desde la raíz del proyecto
 ```bash
 docker compose up -d --wait db
 ./mvnw verify
-java -jar atari-api/target/atari-api-0.0.1-SNAPSHOT.jar --spring.profiles.active=dev
+java -jar atari-api/target/atari-api-0.0.1-SNAPSHOT.jar --spring.profiles.active=dev,demo
 ```
 
 - [Swagger UI](http://localhost:8080/swagger-ui.html) muestra los endpoints de Atari a medida que se implementan.
@@ -57,9 +57,87 @@ npm ci
 npm run dev
 ```
 
-Abre [el panel local](http://localhost:5173) e inicia sesión con `DEMO-G01`. Si la API usa otro puerto, define `ATARI_API_URL` para iniciar Vite. Desde el panel puedes mantener las salas, asignar equipos, editar el horario semanal, registrar cierres y consultar la disponibilidad por fecha. Las fechas y horas del panel se interpretan en hora de Bolivia.
+Abre [el panel local](http://localhost:5173) e inicia sesión con `DEMO-G01`. Si la API usa otro puerto, define `ATARI_API_URL` para iniciar Vite. Desde el panel puedes mantener las salas, asignar equipos, editar el horario semanal, registrar cierres y consultar la disponibilidad por fecha. En **Políticas** puedes consultar las versiones publicadas y activar o programar una versión nueva. Las fechas y horas del panel se interpretan en hora de Bolivia.
 
 Cuando una deshabilitación, una reducción de horario o un cierre afecta reservas confirmadas, la API devuelve `409 RESERVAS_AFECTADAS` con las franjas afectadas. El primer intento deja el catálogo intacto. En el panel, **Aplicar y conservar reservas** envía los identificadores revisados. Si aparece otra reserva afectada entre intentos, el panel presenta la advertencia actualizada. La confirmación de reservas comprueba el horario y los cierres al guardar.
+
+En **Gestión → Horarios → Aplicar a varias salas**, marca las salas y elige el día, la apertura y el cierre. Se agrega el horario semanal en un solo guardado. Si una sala ya tiene ese mismo día y horas, el panel lo indica y conserva su horario. Para cambiar un horario existente, vuelve a **Horarios por sala** y usa **Editar**.
+
+## Preparar la presentación
+
+Usa una base local de demo y arranca el backend con `dev,demo`. Exporta las claves ficticias antes de iniciar Java. Por ejemplo, desde la raíz del repositorio puedes usar estas claves de presentación.
+
+```bash
+export ATARI_DEMO_G01_CLAVE=demo-hu04-gestor
+export ATARI_DEMO_E01_CLAVE=demo-hu04-estudiante
+export ATARI_DEMO_E02_CLAVE=demo-hu05-santa-cruz
+export ATARI_DEMO_E03_CLAVE=demo-hu08-prueba
+docker compose up -d --wait db
+./mvnw -DskipTests package
+java -jar atari-api/target/atari-api-0.0.1-SNAPSHOT.jar --spring.profiles.active=dev,demo
+```
+
+En otra terminal, exporta las mismas cuatro variables y ejecuta estos comandos desde `atari/frontend`.
+
+```bash
+npm ci
+npm run preparar:demo
+npm run dev
+```
+
+El script imprime la fecha para presentar. Configura la política de prueba y los horarios de las salas A y B. Usa `DEMO-E01` y `DEMO-E02` en sesiones separadas para elegir **Sala de estudio A → 09:00 → 4 h** y probar el conflicto. `DEMO-G01` abre el panel de gestión. `DEMO-E03` tiene una reserva de ejemplo en **Mis reservas**.
+
+Si el backend escucha en otro puerto, exporta `ATARI_API_URL` con su origen antes de preparar o abrir el frontend. Por ejemplo, `export ATARI_API_URL=http://127.0.0.1:8088`.
+
+## Ficha de sala para estudiantes
+
+Para probar HU-03 y RF-02, abre la misma interfaz e inicia sesión con `DEMO-E01` o `DEMO-E02`. El catálogo agrupa las salas por ubicación. Selecciona una sala para ver su nombre, ubicación, capacidad, equipamiento con cantidades y estado. Si el gestor cambia los datos en otra sesión, usa **Actualizar** para volver a consultar el catálogo y la ficha.
+
+La ficha usa `GET /api/salas/{id}`. El catálogo de la interfaz usa `GET /api/salas?incluirDeshabilitadas=true` para que las salas deshabilitadas sigan siendo consultables e identificables. `GET /api/salas` devuelve las salas habilitadas.
+
+## Disponibilidad para estudiantes
+
+Con HU-04 y RF-03 puedes consultar los horarios de una sala por fecha. Las filas muestran la hora de inicio y el estado. Selecciona una hora **Libre** y elige la duración para ver el intervalo completo antes de confirmar. En móvil, puedes ajustar la fecha en el detalle o volver al catálogo conservando la fecha seleccionada. **Actualizar** vuelve a consultar el estado y conserva la selección si el intervalo elegido sigue libre.
+
+Para la demo se usan bloques de **60 minutos**. Puedes cambiar su duración con `ATARI_DURACION_FRANJA_MINUTOS` antes de iniciar la API. Si la duración máxima de la política es menor, se usa ese valor para dividir los bloques. Cada tramo libre se divide desde su inicio. Los fragmentos más cortos que un bloque, los cierres y los bloques libres ya iniciados se muestran como **No disponible**. Los horarios con reservas confirmadas se muestran como **Ocupada** cuando la sala está habilitada. Una reserva cancelada libera su franja. Las fechas y las horas se interpretan en `America/La_Paz`.
+
+`GET /api/salas/{id}/disponibilidad?fecha=AAAA-MM-DD&porBloques=true` devuelve las franjas para la selección de estudiantes. Las fechas pasadas reciben `422 FECHA_NO_PERMITIDA`. Los límites de anticipación de la política vigente se validan al confirmar. El panel de gestión consulta los tramos continuos sin el parámetro `porBloques`.
+
+## Confirmación de reserva
+
+En **Salas**, elige una fecha y una franja **Libre**. Si hay bloques libres consecutivos, ajusta la duración hasta el máximo vigente. Revisa la sala, la fecha y el horario antes de pulsar **Confirmar reserva**. El éxito aparece tras el guardado. Para probar un conflicto, usa sesiones separadas de `DEMO-E01` y `DEMO-E02`, selecciona la misma franja en ambas y confirma simultáneamente. Una recibe la confirmación y la otra recibe un aviso y vuelve a consultar esa sala y fecha.
+
+`POST /api/reservas` usa al estudiante de la sesión y devuelve `201` al confirmar. La API vuelve a comprobar horario, cierres y solapamientos. Devuelve `409 RESERVA_SOLAPADA` cuando la franja ya está ocupada y `422` con el motivo cuando un límite de la política vigente se excede. Para ensayar una demo recién iniciada, publica una política con el gestor, espera a que entre en vigencia y configura un horario para la sala elegida.
+
+Los límites opcionales se aplican cuando la política los contiene. El cupo simultáneo cuenta las reservas confirmadas pendientes o en curso. El cupo por período cuenta las reservas confirmadas que comienzan en el mismo día, semana de lunes a domingo o mes de la franja solicitada, en hora de Bolivia.
+
+## Políticas de reserva
+
+En **Gestión → Políticas** puedes revisar la versión vigente, las programadas y las anteriores. Usa **Copiar límites al formulario** para preparar un cambio y elige cuándo comienza a regir la nueva versión. La API obtiene el autor de la sesión del gestor y valida la vigencia, los límites y la coherencia entre cupo y período. Cada reserva conserva la versión con la que se confirmó.
+
+Para la demo del plan, configura **240 minutos** de duración máxima, **4320 minutos** de anticipación máxima y **1** reserva por período **Día**. La anticipación se calcula entre la solicitud y el inicio de la reserva. Los máximos son inclusivos. Los valores institucionales requieren aprobación de la UPB.
+
+`GET /api/gestion/politicas` devuelve las versiones publicadas y el identificador de la vigente. Para publicar de inmediato, envía `activarAhora: true`. Para programar, envía `vigenteDesde` con zona u offset. El `PUT` y el `DELETE` operan sobre versiones programadas sin reservas asociadas. Los cambios en las reglas vigentes se publican como una versión nueva.
+
+## Constancias y mis reservas
+
+Después de una confirmación, la constancia muestra el código registrado, la sala, la fecha, el horario de Bolivia y el estado de la reserva. La sección **Mis reservas** permite volver a consultar las constancias de la misma cuenta.
+
+`GET /api/reservas` lista las reservas del estudiante autenticado. `GET /api/reservas/{id}/constancia` consulta una reserva propia. Una sesión de otro estudiante recibe `404` al pedir esa constancia. Para verificar la titularidad, confirma una reserva con `DEMO-E01` y repite la consulta con `DEMO-E02` en otra sesión.
+
+## Fallos de confirmación y ayuda
+
+La pantalla conserva la sala y la fecha ante un rechazo. Si otra sesión ocupa la franja, actualiza los horarios. Si se incumple una política, muestra el límite indicado por la API. Ante un fallo técnico, pide revisar **Mis reservas** antes de reintentar y muestra la referencia devuelta por el servidor cuando está disponible.
+
+Configura `VITE_ATARI_AYUDA_URL` con el canal de ayuda del entorno antes de iniciar Vite o compilar el frontend. Admite una URL HTTP, HTTPS o `mailto:`. Para la demo se puede usar el repositorio del curso y compartir solo la referencia de soporte. El contacto institucional requiere confirmación de la UPB.
+
+Un fallo técnico de `POST /api/reservas` devuelve `500 GUARDADO_RESERVA_FALLIDO` con `codigoCorrelacion`. Tras terminar la transacción de reserva, la aplicación registra la referencia, operación, código y tipo de excepción, con el estado SQL cuando corresponde. La incidencia queda en `incidencias_tecnicas` en una transacción independiente. Si PostgreSQL no permite guardarla, la referencia sigue disponible en los logs. `./mvnw verify` comprueba PF-07 simulando un error posterior a la escritura y verificando el rollback, la ausencia de constancia y el registro depurado.
+
+## Medición de disponibilidad
+
+`GET /api/salud` responde `204` cuando la aplicación puede consultar PostgreSQL y `503` cuando esa comprobación falla. Para RNF-05, la sonda debe consultar esa ruta a través del mismo origen que usa el estudiante, una vez por minuto y con un plazo de 5 segundos. Registra el instante, el código HTTP o el plazo agotado y la latencia de la respuesta.
+
+Calcula el porcentaje mensual en hora de Bolivia dividiendo los minutos con `204` entre los minutos evaluados dentro de los horarios publicados. Excluye únicamente los períodos de mantenimiento de plataforma anunciados con sus horas de inicio y fin. Registra los intervalos sin datos de la sonda para identificar mediciones incompletas. El equipo técnico de la demo puede ensayar la sonda localmente. La UPB debe designar al responsable operativo y la meta preliminar del 99 % se valida tras un mes de despliegue.
 
 ## CRUD de gestión
 
@@ -73,4 +151,4 @@ Los doce recursos están bajo `/api/gestion`. Cada uno permite crear con `POST`,
 | `perfiles-estudiante` | `/api/gestion/perfiles-estudiante/{usuarioId}` |
 | `salas-equipamientos` | `/api/gestion/salas-equipamientos/{salaId}/{equipamientoId}` |
 
-Las claves, las fechas de registro y los códigos de constancia se asignan según el esquema. El `PUT` conserva los identificadores y esos valores generados. PostgreSQL protege las relaciones entre registros y las reservas solapadas. Antes de guardar una reserva confirmada, la API comprueba que el estudiante está activo y habilitado. Las reglas de cupo, autorización institucional y auditoría corresponden a sus historias de usuario.
+Las claves, las fechas de registro y los códigos de constancia se asignan según el esquema. El `PUT` conserva los identificadores y esos valores generados. PostgreSQL protege las relaciones entre registros y las reservas solapadas. Antes de guardar una reserva confirmada, la API comprueba que el estudiante está activo y habilitado. El flujo estudiantil también comprueba los límites de la política vigente.

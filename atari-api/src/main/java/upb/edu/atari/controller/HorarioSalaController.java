@@ -16,6 +16,8 @@ import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 import upb.edu.atari.repository.dto.HorarioSalaRequest;
 import upb.edu.atari.repository.dto.HorarioSalaResponse;
+import upb.edu.atari.repository.dto.HorarioSalasRequest;
+import upb.edu.atari.repository.dto.HorarioSalasResponse;
 import upb.edu.atari.service.HorarioSalaService;
 
 import java.util.List;
@@ -45,6 +47,11 @@ public class HorarioSalaController {
                 .buildAndExpand(entity.id())
                 .toUri();
         return ResponseEntity.created(location).body(entity);
+    }
+
+    @PostMapping("/lote")
+    public HorarioSalasResponse crearParaSalas(@Valid @RequestBody HorarioSalasRequest datos) {
+        return service.crearParaSalas(datos);
     }
 
     @GetMapping("/{id}")

@@ -6,12 +6,15 @@ import org.springframework.transaction.annotation.Transactional;
 
 import upb.edu.atari.repository.dto.HorarioSalaRequest;
 import upb.edu.atari.repository.dto.HorarioSalaResponse;
+import upb.edu.atari.repository.dto.HorarioSalasRequest;
+import upb.edu.atari.repository.dto.HorarioSalasResponse;
 import upb.edu.atari.repository.entity.HorarioSala;
 import upb.edu.atari.repository.repos.HorarioSalaRepository;
 import upb.edu.atari.service.exception.ConflictoCatalogoException;
 import upb.edu.atari.service.exception.IntervaloCatalogoInvalidoException;
 import upb.edu.atari.service.exception.RecursoNoEncontradoException;
 
+import java.time.LocalTime;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -37,6 +40,18 @@ public class HorarioSalaService {
         var entity = horarioPropuesto(datos);
         repository.crear(entity);
         return new HorarioSalaResponse(entity);
+    }
+
+    public HorarioSalasResponse crearParaSalas(HorarioSalasRequest datos) {
+        validarIntervalo(datos.abre(), datos.cierra());
+        calendario.bloquearSalas(datos.salaIds().toArray(UUID[]::new));
+        var existentes = repository.salasConHorario(datos.salaIds(), datos.diaSemana(), datos.abre(), datos.cierra());
+        for (var id : datos.salaIds()) {
+            if (!existentes.contains(id)) {
+                repository.crear(new HorarioSala(id, datos.diaSemana(), datos.abre(), datos.cierra()));
+            }
+        }
+        return new HorarioSalasResponse(datos.salaIds().size() - existentes.size(), existentes.size());
     }
 
     @Transactional(readOnly = true)
@@ -79,9 +94,13 @@ public class HorarioSalaService {
     }
 
     private HorarioSala horarioPropuesto(HorarioSalaRequest datos) {
-        if (!datos.abre().isBefore(datos.cierra())) {
+        validarIntervalo(datos.abre(), datos.cierra());
+        return new HorarioSala(datos.salaId(), datos.diaSemana(), datos.abre(), datos.cierra());
+    }
+
+    private void validarIntervalo(LocalTime abre, LocalTime cierra) {
+        if (!abre.isBefore(cierra)) {
             throw new IntervaloCatalogoInvalidoException();
         }
-        return new HorarioSala(datos.salaId(), datos.diaSemana(), datos.abre(), datos.cierra());
     }
 }
