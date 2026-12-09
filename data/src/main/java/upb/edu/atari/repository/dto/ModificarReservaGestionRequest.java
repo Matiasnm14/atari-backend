@@ -1,19 +1,16 @@
 package upb.edu.atari.repository.dto;
 
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
-
-import upb.edu.atari.repository.enums.EstadoReserva;
+import jakarta.validation.constraints.Size;
 
 import java.time.Instant;
 import java.util.UUID;
 
-public record ReservaRequest(
-        @NotNull UUID estudianteId,
+public record ModificarReservaGestionRequest(
         @NotNull UUID salaId,
-        @NotNull UUID politicaReservaId,
         @NotNull Instant inicio,
         @NotNull Instant fin,
-        EstadoReserva estado,
-        Instant canceladaEn
+        @NotBlank @Size(max = 250) String motivo
 ) {
 }

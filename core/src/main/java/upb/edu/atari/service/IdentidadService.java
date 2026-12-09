@@ -45,12 +45,22 @@ public class IdentidadService {
 
     @Transactional
     public void exigirHabilitacion(UUID estudianteId) {
-        buscarActiva(estudianteId, LockModeType.PESSIMISTIC_READ)
-                .orElseThrow(EstudianteNoHabilitadoException::new);
         // Las confirmaciones del mismo estudiante se turnan antes de consultar el cupo.
-        if (!puedeReservar(habilitacion(estudianteId, LockModeType.PESSIMISTIC_WRITE))) {
+        if (!puedeReservar(bloquearPerfilActivo(estudianteId, LockModeType.PESSIMISTIC_WRITE))) {
             throw new EstudianteNoHabilitadoException();
         }
+    }
+
+    @Transactional
+    public void exigirPerfilEstudianteActivo(UUID estudianteId) {
+        bloquearPerfilActivo(estudianteId, LockModeType.PESSIMISTIC_READ);
+    }
+
+    private EstadoHabilitacion bloquearPerfilActivo(UUID estudianteId, LockModeType lockMode) {
+        buscarActiva(estudianteId, LockModeType.PESSIMISTIC_READ)
+                .orElseThrow(EstudianteNoHabilitadoException::new);
+        return perfiles.buscar(estudianteId, lockMode).orElseThrow(EstudianteNoHabilitadoException::new)
+                .getHabilitacion();
     }
 
     private Optional<UsuarioUniversitario> buscarActiva(UUID usuarioId, LockModeType lockMode) {

@@ -8,15 +8,11 @@ const formatoHora = new Intl.DateTimeFormat('es-BO', {
 const formatoFechaHora = new Intl.DateTimeFormat('es-BO', {
   timeZone: zona, dateStyle: 'short', timeStyle: 'short',
 })
-const formatoCampo = new Intl.DateTimeFormat('sv-SE', {
-  timeZone: zona, dateStyle: 'short', timeStyle: 'short', hourCycle: 'h23',
-})
 
 export const hoyBolivia = () => formatoFecha.format(new Date())
 export const fechaBolivia = (valor: string) => formatoFecha.format(new Date(valor))
 export const horaBolivia = (valor: string) => formatoHora.format(new Date(valor))
 export const fechaHoraBolivia = (valor: string) => formatoFechaHora.format(new Date(valor))
-export const fechaHoraCampo = (valor: string) => formatoCampo.format(new Date(valor)).replace(' ', 'T')
 export const conHoraBolivia = (valor: string) => `${valor.length === 16 ? `${valor}:00` : valor}-04:00`
 
 export const fechaNumerica = (fecha: string) => fecha.split('-').reverse().join('/')

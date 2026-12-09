@@ -10,6 +10,7 @@ import upb.edu.atari.repository.entity.HistorialReserva;
 import upb.edu.atari.repository.repos.HistorialReservaRepository;
 import upb.edu.atari.service.exception.RecursoNoEncontradoException;
 
+import java.util.List;
 import java.util.UUID;
 
 @Service
@@ -41,23 +42,8 @@ public class HistorialReservaService {
         return new HistorialReservaResponse(entity);
     }
 
-    public HistorialReservaResponse actualizar(UUID id, HistorialReservaRequest datos) {
-        var entity = repository.buscar(id, LockModeType.PESSIMISTIC_WRITE)
-                .orElseThrow(RecursoNoEncontradoException::new);
-        entity.actualizar(
-                datos.reservaId(),
-                datos.actorId(),
-                datos.accion(),
-                datos.motivo(),
-                datos.antes(),
-                datos.despues()
-        );
-        return new HistorialReservaResponse(entity);
-    }
-
-    public void eliminar(UUID id) {
-        var entity = repository.buscar(id, LockModeType.PESSIMISTIC_WRITE)
-                .orElseThrow(RecursoNoEncontradoException::new);
-        repository.eliminar(entity);
+    @Transactional(readOnly = true)
+    public List<HistorialReservaResponse> listarPorReserva(UUID reservaId) {
+        return repository.listarPorReserva(reservaId);
     }
 }

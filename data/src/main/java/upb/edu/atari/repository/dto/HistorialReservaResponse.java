@@ -16,7 +16,8 @@ public record HistorialReservaResponse(
         Instant fecha,
         String motivo,
         JsonNode antes,
-        JsonNode despues
+        JsonNode despues,
+        String codigoActor
 ) {
     public HistorialReservaResponse(HistorialReserva entity) {
         this(
@@ -27,7 +28,8 @@ public record HistorialReservaResponse(
                 entity.getFecha(),
                 entity.getMotivo(),
                 entity.getAntes(),
-                entity.getDespues()
+                entity.getDespues(),
+                null
         );
     }
 }

@@ -7,6 +7,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import org.hibernate.annotations.UuidGenerator;
 
+import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.UUID;
 
@@ -22,7 +23,13 @@ public class HorarioSala {
     private UUID salaId;
 
     @Column(name = "dia_semana")
-    private short diaSemana;
+    private Short diaSemana;
+
+    @Column(name = "fecha_inicio")
+    private LocalDate fechaInicio;
+
+    @Column(name = "fecha_fin")
+    private LocalDate fechaFin;
 
     private LocalTime abre;
 
@@ -31,13 +38,17 @@ public class HorarioSala {
     protected HorarioSala() {
     }
 
-    public HorarioSala(UUID salaId, short diaSemana, LocalTime abre, LocalTime cierra) {
-        actualizar(salaId, diaSemana, abre, cierra);
+    public HorarioSala(UUID salaId, Short diaSemana, LocalDate fechaInicio, LocalDate fechaFin,
+                       LocalTime abre, LocalTime cierra) {
+        actualizar(salaId, diaSemana, fechaInicio, fechaFin, abre, cierra);
     }
 
-    public void actualizar(UUID salaId, short diaSemana, LocalTime abre, LocalTime cierra) {
+    public void actualizar(UUID salaId, Short diaSemana, LocalDate fechaInicio, LocalDate fechaFin,
+                           LocalTime abre, LocalTime cierra) {
         this.salaId = salaId;
         this.diaSemana = diaSemana;
+        this.fechaInicio = fechaInicio;
+        this.fechaFin = fechaFin;
         this.abre = abre;
         this.cierra = cierra;
     }
@@ -50,8 +61,23 @@ public class HorarioSala {
         return salaId;
     }
 
-    public short getDiaSemana() {
+    public Short getDiaSemana() {
         return diaSemana;
+    }
+
+    public LocalDate getFechaInicio() {
+        return fechaInicio;
+    }
+
+    public LocalDate getFechaFin() {
+        return fechaFin;
+    }
+
+    public boolean aplicaEn(LocalDate fecha) {
+        if (diaSemana != null) {
+            return diaSemana == fecha.getDayOfWeek().getValue();
+        }
+        return !fecha.isBefore(fechaInicio) && !fecha.isAfter(fechaFin);
     }
 
     public LocalTime getAbre() {

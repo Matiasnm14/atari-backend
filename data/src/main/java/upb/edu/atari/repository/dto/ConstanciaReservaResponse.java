@@ -12,6 +12,8 @@ public record ConstanciaReservaResponse(
         String salaNombre,
         Instant inicio,
         Instant fin,
-        EstadoReserva estado
+        EstadoReserva estado,
+        Integer plazoCancelacionMin,
+        Integer plazoModificacionMin
 ) {
 }

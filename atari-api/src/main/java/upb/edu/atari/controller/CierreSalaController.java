@@ -17,6 +17,8 @@ import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 import upb.edu.atari.repository.dto.CierreSalaRequest;
 import upb.edu.atari.repository.dto.CierreSalaResponse;
+import upb.edu.atari.repository.dto.CierresSalaRequest;
+import upb.edu.atari.repository.dto.CierresSalaResponse;
 import upb.edu.atari.service.CierreSalaService;
 
 import java.util.List;
@@ -47,6 +49,12 @@ public class CierreSalaController {
                 .buildAndExpand(entity.id())
                 .toUri();
         return ResponseEntity.created(location).body(entity);
+    }
+
+    @PostMapping("/lote")
+    public CierresSalaResponse crearParaSalas(@AuthenticationPrincipal UUID gestorId,
+            @Valid @RequestBody CierresSalaRequest datos, @RequestParam(required = false) Set<UUID> reservasAceptadas) {
+        return service.crearParaSalas(datos, gestorId, reservasAceptadas);
     }
 
     @GetMapping("/{id}")

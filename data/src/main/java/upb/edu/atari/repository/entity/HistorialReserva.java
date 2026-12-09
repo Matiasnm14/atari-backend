@@ -62,17 +62,6 @@ public class HistorialReserva {
             JsonNode antes,
             JsonNode despues
     ) {
-        actualizar(reservaId, actorId, accion, motivo, antes, despues);
-    }
-
-    public void actualizar(
-            UUID reservaId,
-            UUID actorId,
-            AccionReserva accion,
-            String motivo,
-            JsonNode antes,
-            JsonNode despues
-    ) {
         this.reservaId = reservaId;
         this.actorId = actorId;
         this.accion = accion;

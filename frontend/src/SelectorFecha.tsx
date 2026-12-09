@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
-import { fechaNumerica } from './ui'
+import { fechaNumerica, hoyBolivia } from './ui'
 
 const mesVisible = new Intl.DateTimeFormat('es-BO', { month: 'long', year: 'numeric', timeZone: 'UTC' })
 const fechaAccesible = new Intl.DateTimeFormat('es-BO', { dateStyle: 'full', timeZone: 'UTC' })
@@ -17,11 +17,12 @@ function moverMes(fecha: Date, meses: number) {
   return nuevoMes
 }
 
-export function SelectorFecha({ valor, minimo, cambiar, deshabilitado }: {
-  valor: string; minimo: string; cambiar: (fecha: string) => void; deshabilitado: boolean
+export function SelectorFecha({ valor, fin, minimo, cambiar, deshabilitado = false }: {
+  valor: string; fin?: string; minimo?: string; cambiar: (inicio: string, fin: string) => void; deshabilitado?: boolean
 }) {
   const [abierto, setAbierto] = useState(false)
   const [cursor, setCursor] = useState(valor)
+  const [inicioPendiente, setInicioPendiente] = useState('')
   const id = useId()
   const contenedor = useRef<HTMLDivElement>(null)
   const boton = useRef<HTMLButtonElement>(null)
@@ -31,7 +32,8 @@ export function SelectorFecha({ valor, minimo, cambiar, deshabilitado }: {
   const primerDia = new Date(Date.UTC(foco.getUTCFullYear(), foco.getUTCMonth(), 1))
   const separacion = (primerDia.getUTCDay() + 6) % 7
   const longitud = new Date(Date.UTC(foco.getUTCFullYear(), foco.getUTCMonth() + 1, 0)).getUTCDate()
-  const mesAnteriorPermitido = aIso(primerDia).slice(0, 7) > minimo.slice(0, 7)
+  const mesAnteriorPermitido = !minimo || aIso(primerDia).slice(0, 7) > minimo.slice(0, 7)
+  const hoy = hoyBolivia()
 
   useEffect(() => {
     if (abierto && enfocarDia.current) {
@@ -51,18 +53,34 @@ export function SelectorFecha({ valor, minimo, cambiar, deshabilitado }: {
 
   function mover(fecha: Date, enfocar: boolean) {
     const iso = aIso(fecha)
-    const destino = iso < minimo ? minimo : iso
+    const destino = minimo && iso < minimo ? minimo : iso
     if (destino !== cursor) {
       enfocarDia.current = enfocar
       setCursor(destino)
     }
   }
 
+  function cerrar() {
+    setAbierto(false)
+    boton.current?.focus()
+  }
+
+  function seleccionar(iso: string) {
+    if (fin && !inicioPendiente) {
+      setInicioPendiente(iso)
+      setCursor(iso)
+      cambiar(iso, iso)
+      return
+    }
+    const inicio = inicioPendiente || iso
+    cambiar(inicio < iso ? inicio : iso, inicio > iso ? inicio : iso)
+    cerrar()
+  }
+
   function manejarTeclado(evento: KeyboardEvent<HTMLDivElement>) {
     if (evento.key === 'Escape' && abierto) {
       evento.preventDefault()
-      setAbierto(false)
-      boton.current?.focus()
+      cerrar()
       return
     }
     if (!(evento.target instanceof HTMLButtonElement) || !evento.target.hasAttribute('data-dia')) return
@@ -87,7 +105,7 @@ export function SelectorFecha({ valor, minimo, cambiar, deshabilitado }: {
       onBlur={evento => {
         if (evento.relatedTarget && !evento.currentTarget.contains(evento.relatedTarget)) setAbierto(false)
       }}>
-      <span id={`${id}-etiqueta`} className="etiqueta-fecha">Fecha</span>
+      <span id={`${id}-etiqueta`} className="etiqueta-fecha">{fin ? 'Rango de fechas' : 'Fecha'}</span>
       <button type="button" className="secundario boton-fecha" ref={boton}
         disabled={deshabilitado}
         aria-labelledby={`${id}-etiqueta ${id}-valor`} aria-haspopup="dialog"
@@ -97,16 +115,20 @@ export function SelectorFecha({ valor, minimo, cambiar, deshabilitado }: {
             setAbierto(false)
           } else {
             enfocarDia.current = true
-            setCursor(valor < minimo ? minimo : valor)
+            setInicioPendiente('')
+            setCursor(minimo && valor < minimo ? minimo : valor)
             setAbierto(true)
           }
         }}>
-        <time id={`${id}-valor`} dateTime={valor}>{fechaNumerica(valor)}</time>
+        <span id={`${id}-valor`}>
+          <time dateTime={valor}>{fechaNumerica(valor)}</time>
+          {fin && fin !== valor && <> – <time dateTime={fin}>{fechaNumerica(fin)}</time></>}
+        </span>
         <span className="icono-calendario" aria-hidden="true" />
       </button>
       {abierto && !deshabilitado && (
         <div id={`${id}-calendario`} className="tarjeta calendario-fecha"
-          role="dialog" aria-label="Calendario para elegir la fecha">
+          role="dialog" aria-label={fin ? 'Calendario para elegir el rango de fechas' : 'Calendario para elegir la fecha'}>
           <div className="cabecera-calendario">
             <button type="button" className="secundario" aria-label="Mes anterior"
               aria-disabled={!mesAnteriorPermitido} onClick={() => {
@@ -116,6 +138,9 @@ export function SelectorFecha({ valor, minimo, cambiar, deshabilitado }: {
             <button type="button" className="secundario" aria-label="Mes siguiente"
               onClick={() => mover(moverMes(foco, 1), false)}>›</button>
           </div>
+          {fin && <p className="nota ayuda-calendario" aria-live="polite">
+            {inicioPendiente ? 'Elige el último día del rango.' : 'Elige el primer día del rango.'}
+          </p>}
           <div className="dias-calendario" role="group" aria-label="Días del mes">
             {diasSemana.map(diaSemana => <span key={diaSemana} aria-hidden="true">{diaSemana}</span>)}
             {Array.from({ length: separacion }, (_, indice) => <span key={`vacio-${indice}`} aria-hidden="true" />)}
@@ -123,17 +148,15 @@ export function SelectorFecha({ valor, minimo, cambiar, deshabilitado }: {
               const fecha = sumarDias(primerDia, indice)
               const iso = aIso(fecha)
               return (
-                <button key={iso} type="button" data-dia="" disabled={iso < minimo}
+                <button key={iso} type="button" data-dia="" disabled={!!minimo && iso < minimo}
                   ref={iso === cursor ? diaActivo : undefined} tabIndex={iso === cursor ? 0 : -1}
-                  aria-current={iso === minimo ? 'date' : undefined} aria-pressed={iso === valor}
-                  aria-label={fechaAccesible.format(fecha)} onClick={() => {
-                    cambiar(iso)
-                    setAbierto(false)
-                    boton.current?.focus()
-                  }}>{indice + 1}</button>
+                  aria-current={iso === hoy ? 'date' : undefined} aria-pressed={iso >= valor && iso <= (fin ?? valor)}
+                  data-interior={fin && iso > valor && iso < fin ? '' : undefined}
+                  aria-label={fechaAccesible.format(fecha)} onClick={() => seleccionar(iso)}>{indice + 1}</button>
               )
             })}
           </div>
+          {fin && inicioPendiente && <button type="button" className="secundario solo-dia" onClick={cerrar}>Solo este día</button>}
         </div>
       )}
     </div>

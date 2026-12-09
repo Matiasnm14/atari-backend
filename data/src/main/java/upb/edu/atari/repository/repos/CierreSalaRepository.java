@@ -9,6 +9,7 @@ import upb.edu.atari.repository.entity.CierreSala;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 @Repository
@@ -52,6 +53,20 @@ public class CierreSalaRepository {
                 .setParameter("inicio", inicio)
                 .setParameter("fin", fin)
                 .getResultList();
+    }
+
+    public Set<UUID> salasConCierre(Set<UUID> salaIds, Instant inicio, Instant fin, String motivo) {
+        var ids = entityManager.createQuery("""
+                select distinct cierre.salaId from CierreSala cierre
+                where cierre.salaId in :salaIds and cierre.inicio = :inicio and cierre.fin = :fin
+                    and cierre.motivo = :motivo
+                """, UUID.class)
+                .setParameter("salaIds", salaIds)
+                .setParameter("inicio", inicio)
+                .setParameter("fin", fin)
+                .setParameter("motivo", motivo)
+                .getResultList();
+        return Set.copyOf(ids);
     }
 
     public void eliminar(CierreSala entity) {

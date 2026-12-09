@@ -271,8 +271,11 @@ fieldset.fila { align-items: end; }
 .dias-calendario button:hover:enabled { background: var(--surface-canvas); }
 .dias-calendario button[aria-current="date"] { border-color: var(--border-control); }
 .dias-calendario button[aria-pressed="true"] { background: var(--brand-primary); color: var(--surface-card); }
+.dias-calendario button[data-interior] { background: var(--selected-bg); color: var(--brand-primary); }
 .dias-calendario button:focus-visible { outline-offset: -3px; }
 .dias-calendario button[aria-pressed="true"]:focus-visible { outline-color: var(--brand-accent); }
+.ayuda-calendario { margin: 0 0 8px; }
+.solo-dia { margin-top: 8px; width: 100%; }
 
 .mapa-salas { --altura-recinto: 44px; }
 .salas-catalogo .mapa-salas { margin-bottom: 24px; }
@@ -519,6 +522,17 @@ fieldset.fila { align-items: end; }
 .lista-reservas { display: grid; padding: 0; margin: 0; gap: 12px; list-style: none; }
 .lista-reservas li { justify-content: space-between; gap: 12px 16px; align-items: center; }
 .resumen-reserva { min-width: 0; overflow-wrap: anywhere; }
+.acciones-reserva { gap: 8px; }
+.editar-reserva { max-width: 44rem; }
+.editar-reserva h2 { margin-bottom: 12px; }
+.reservas-gestion, .acciones-gestion-reserva, .bitacora-reserva { margin-top: 16px; }
+.bitacora-reserva { border-top: 1px solid var(--border-subtle); padding-top: 16px; }
+.eventos-reserva { padding: 0; list-style: none; }
+.eventos-reserva li { padding-block: 12px; border-bottom: 1px solid var(--border-subtle); overflow-wrap: anywhere; }
+.acciones-gestion-reserva textarea {
+  width: 100%; resize: vertical; padding: 8px 12px; border: 1px solid var(--border-control);
+  border-radius: 10px; background: var(--surface-card); color: var(--text-primary); font: inherit;
+}
 .volver-reservas { margin-bottom: 16px; }
 .constancia-reserva { border-inline-start: 4px solid var(--brand-accent); }
 .constancia-reserva h4 { margin: 0; font-size: 1.25rem; line-height: 1.2; }
@@ -547,26 +561,27 @@ fieldset.fila { align-items: end; }
 .titulo-gestion, .selector-gestion { margin-bottom: 16px; }
 .selector-gestion { display: grid; gap: 8px; max-width: 26rem; }
 .editor-gestion, .politicas { max-width: 1000px; }
-.salas-horario-lote legend { margin-bottom: 8px; padding: 0; font-weight: 700; }
-.opciones-horario-lote {
+.vigencia-horario { max-width: 38rem; }
+.salas-lote legend { margin-bottom: 8px; padding: 0; font-weight: 700; }
+.opciones-salas-lote {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr));
   gap: 8px;
   margin-top: 12px;
 }
-.opciones-horario-lote .casilla {
+.opciones-salas-lote .casilla {
   margin: 0;
   padding: 8px 12px;
   border: 1px solid var(--border-subtle);
   border-radius: 10px;
 }
-.opciones-horario-lote .casilla input { flex-shrink: 0; }
-.opciones-horario-lote .casilla span { min-width: 0; overflow-wrap: anywhere; }
-.opciones-horario-lote .casilla:has(input:checked) {
+.opciones-salas-lote .casilla input { flex-shrink: 0; }
+.opciones-salas-lote .casilla span { min-width: 0; overflow-wrap: anywhere; }
+.opciones-salas-lote .casilla:has(input:checked) {
   background: var(--selected-bg);
   border-color: var(--border-control);
 }
-.opciones-horario-lote .nota { display: block; font-weight: 400; }
+.opciones-salas-lote .nota { display: block; font-weight: 400; }
 .pestanas { display: flex; flex-wrap: wrap; gap: 8px; padding-bottom: 16px; margin-bottom: 16px; border-bottom: 1px solid var(--border-subtle); }
 .pestanas button[aria-pressed="true"] {
   background: var(--selected-bg);
@@ -610,6 +625,19 @@ fieldset.fila { align-items: end; }
 .tabla-salas td:last-child { justify-content: flex-end; }
 .tabla-salas td:last-child button { white-space: nowrap; }
 .etiqueta-movil { color: var(--text-secondary); font-size: .875rem; font-weight: 650; }
+.filtros-reporte .campos { align-items: end; margin: 0; }
+.filtros-reporte .campos > div > label { margin-bottom: 8px; }
+.filtros-reporte button[type="submit"] { justify-self: start; }
+.totales-reporte {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr));
+  gap: 12px;
+  margin-block: 12px;
+}
+.totales-reporte dt { color: var(--text-secondary); font-weight: 650; }
+.totales-reporte dd { margin: 0; font-size: 1.75rem; font-weight: 750; font-variant-numeric: tabular-nums; }
+.tabla-reporte { font-variant-numeric: tabular-nums; }
+.tabla-reporte td:last-child { justify-content: space-between; font-weight: 750; }
 .politicas { display: grid; gap: 16px; }
 .politicas .selector-gestion { margin-top: 16px; }
 .politicas .campos { align-items: end; }
@@ -642,6 +670,7 @@ fieldset.fila { align-items: end; }
   .tabla-salas th, .tabla-salas td { display: table-cell; padding: 12px 16px; }
   .tabla-salas thead th { white-space: nowrap; }
   .etiqueta-movil { display: none; }
+  .tabla-reporte thead th:not(:first-child), .tabla-reporte td { text-align: right; }
 
   .catalogo { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); }
   .catalogo-en-detalle .salas-catalogo, .ficha-sala { display: block; }

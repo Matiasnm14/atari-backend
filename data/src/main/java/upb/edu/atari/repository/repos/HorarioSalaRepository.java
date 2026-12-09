@@ -6,6 +6,7 @@ import org.springframework.stereotype.Repository;
 
 import upb.edu.atari.repository.entity.HorarioSala;
 
+import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
 import java.util.Optional;
@@ -38,20 +39,26 @@ public class HorarioSalaRepository {
 
     public List<HorarioSala> listarPorSala(UUID salaId) {
         return entityManager.createQuery("""
-                from HorarioSala horario where horario.salaId = :salaId order by horario.diaSemana, horario.abre
+                from HorarioSala horario where horario.salaId = :salaId
+                order by horario.diaSemana nulls last, horario.fechaInicio, horario.fechaFin, horario.abre
                 """, HorarioSala.class)
                 .setParameter("salaId", salaId)
                 .getResultList();
     }
 
-    public Set<UUID> salasConHorario(Set<UUID> salaIds, short diaSemana, LocalTime abre, LocalTime cierra) {
+    public Set<UUID> salasConHorario(Set<UUID> salaIds, Short diaSemana, LocalDate fechaInicio, LocalDate fechaFin,
+                                    LocalTime abre, LocalTime cierra) {
         var ids = entityManager.createQuery("""
                 select horario.salaId from HorarioSala horario
-                where horario.salaId in :salaIds and horario.diaSemana = :diaSemana
+                where horario.salaId in :salaIds and horario.diaSemana is not distinct from :diaSemana
+                    and horario.fechaInicio is not distinct from :fechaInicio
+                    and horario.fechaFin is not distinct from :fechaFin
                     and horario.abre = :abre and horario.cierra = :cierra
                 """, UUID.class)
                 .setParameter("salaIds", salaIds)
                 .setParameter("diaSemana", diaSemana)
+                .setParameter("fechaInicio", fechaInicio)
+                .setParameter("fechaFin", fechaFin)
                 .setParameter("abre", abre)
                 .setParameter("cierra", cierra)
                 .getResultList();

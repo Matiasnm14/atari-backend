@@ -90,6 +90,8 @@ class SecurityConfiguration {
     ) {
         boolean crudDisponible = environment.matchesProfiles("dev", "demo", "test");
         var confirmarReserva = PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/api/reservas");
+        var cancelarReserva = PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/api/reservas/{id}/cancelacion");
+        var modificarReserva = PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.PATCH, "/api/reservas/{id}");
         var csrfRequestHandler = new CsrfTokenRequestAttributeHandler();
         csrfRequestHandler.setCsrfRequestAttributeName(null);
 
@@ -103,7 +105,8 @@ class SecurityConfiguration {
                                 responder(json, response, HttpStatus.UNAUTHORIZED, "SIN_SESION",
                                         "Inicia sesión para continuar."))
                         .accessDeniedHandler((request, response, error) -> {
-                            if (error instanceof CsrfException && confirmarReserva.matches(request)
+                            if (error instanceof CsrfException && (confirmarReserva.matches(request)
+                                    || cancelarReserva.matches(request) || modificarReserva.matches(request))
                                     && SecurityContextHolder.getContext().getAuthentication() == null) {
                                 responder(json, response, HttpStatus.UNAUTHORIZED, "SIN_SESION",
                                         "Inicia sesión para continuar.");
@@ -124,12 +127,13 @@ class SecurityConfiguration {
                             .requestMatchers(HttpMethod.POST, "/api/auth/logout").authenticated()
                             .requestMatchers(HttpMethod.GET, "/api/salas", "/api/salas/*",
                                     "/api/salas/*/disponibilidad").authenticated()
-                            .requestMatchers(HttpMethod.GET, "/api/reservas", "/api/reservas/*/constancia")
+                            .requestMatchers(HttpMethod.GET, "/api/reservas", "/api/reservas/*/constancia",
+                                    "/api/reservas/*/disponibilidad")
                             .access((authentication, context) -> new AuthorizationDecision(
                                     authentication.get().getPrincipal() instanceof UUID usuarioId
                                             && identidad.obtenerActiva(usuarioId)
                                             .filter(cuenta -> cuenta.habilitacion() != null).isPresent()))
-                            .requestMatchers(confirmarReserva).authenticated();
+                            .requestMatchers(confirmarReserva, cancelarReserva, modificarReserva).authenticated();
                     if (crudDisponible) {
                         requests.requestMatchers("/api/gestion/**").access((authentication, context) ->
                                 new AuthorizationDecision(authentication.get().getPrincipal() instanceof UUID usuarioId

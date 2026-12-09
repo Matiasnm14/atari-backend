@@ -6,8 +6,9 @@ import { SelectorFecha } from './SelectorFecha'
 import { capacidadSala, ErrorConsulta, hoyBolivia, textoEquipamiento } from './ui'
 import { useSalas } from './useSalas'
 
-export function CatalogoSalas({ puedeReservar, oculto, confirmando, cambiarConfirmando }: {
+export function CatalogoSalas({ puedeReservar, oculto, confirmando, cambiarConfirmando, revisionDisponibilidad }: {
   puedeReservar: boolean; oculto: boolean; confirmando: boolean; cambiarConfirmando: (valor: boolean) => void
+  revisionDisponibilidad: number
 }) {
   const [salaId, setSalaId] = useState('')
   const [fecha, setFecha] = useState(hoyBolivia)
@@ -118,7 +119,7 @@ export function CatalogoSalas({ puedeReservar, oculto, confirmando, cambiarConfi
           <div className="fecha-ficha">
             <SelectorFecha valor={fecha} minimo={hoy} cambiar={setFecha} deshabilitado={confirmando} />
           </div>
-          <DisponibilidadEstudiante key={`${salaActual.id}/${fecha}`} sala={salaActual} fecha={fecha}
+          <DisponibilidadEstudiante key={`${salaActual.id}/${fecha}/${revisionDisponibilidad}`} sala={salaActual} fecha={fecha}
             puedeReservar={puedeReservar && !habilitacionRevocada} actualizarFicha={reintentar}
             confirmando={confirmando} cambiarConfirmando={cambiarConfirmando}
             revocarHabilitacion={() => setHabilitacionRevocada(true)} />

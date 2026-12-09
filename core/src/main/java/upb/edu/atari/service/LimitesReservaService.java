@@ -22,7 +22,8 @@ public class LimitesReservaService {
         this.reservas = reservas;
     }
 
-    public void validar(PoliticaReserva politica, UUID estudianteId, Instant inicio, Instant fin, Instant ahora) {
+    public void validar(PoliticaReserva politica, UUID estudianteId, Instant inicio, Instant fin, Instant ahora,
+                        UUID reservaExcluida) {
         var duracionMaxima = politica.getDuracionMaxMin();
         if (duracionMaxima != null && Duration.between(inicio, fin).compareTo(Duration.ofMinutes(duracionMaxima)) > 0) {
             throw new LimiteReservaException("DURACION_MAXIMA_EXCEDIDA",
@@ -40,14 +41,15 @@ public class LimitesReservaService {
                     "La anticipación máxima en minutos es %d. Elige un horario más cercano.".formatted(maxima));
         }
         var maximoPendientes = politica.getMaxReservasSimultaneas();
-        if (maximoPendientes != null && reservas.contarConfirmadasPendientes(estudianteId, ahora) >= maximoPendientes) {
+        if (maximoPendientes != null
+                && reservas.contarConfirmadasPendientes(estudianteId, ahora, reservaExcluida) >= maximoPendientes) {
             throw new LimiteReservaException("CUPO_SIMULTANEO_AGOTADO",
                     "Alcanzaste el máximo de reservas confirmadas pendientes o en curso (%d).".formatted(maximoPendientes));
         }
-        validarCupoPorPeriodo(politica, estudianteId, inicio);
+        validarCupoPorPeriodo(politica, estudianteId, inicio, reservaExcluida);
     }
 
-    private void validarCupoPorPeriodo(PoliticaReserva politica, UUID estudianteId, Instant inicio) {
+    private void validarCupoPorPeriodo(PoliticaReserva politica, UUID estudianteId, Instant inicio, UUID reservaExcluida) {
         var maximo = politica.getMaxReservasPorPeriodo();
         if (maximo == null) {
             return;
@@ -65,7 +67,7 @@ public class LimitesReservaService {
             case mes -> desde.plusMonths(1);
         };
         if (reservas.contarConfirmadasEnPeriodo(estudianteId, desde.atStartOfDay(ZONA_HORARIA).toInstant(),
-                hasta.atStartOfDay(ZONA_HORARIA).toInstant()) >= maximo) {
+                hasta.atStartOfDay(ZONA_HORARIA).toInstant(), reservaExcluida) >= maximo) {
             var nombre = periodo == PeriodoCupo.dia ? "día" : periodo.name();
             throw new LimiteReservaException("CUPO_PERIODO_AGOTADO",
                     "Alcanzaste el máximo de reservas confirmadas por %s (%d).".formatted(nombre, maximo));

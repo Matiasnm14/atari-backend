@@ -35,7 +35,7 @@ public class FranjasReservaService {
         this.duracion = Duration.ofMinutes(minutos);
     }
 
-    public DisponibilidadSalaResponse consultar(UUID salaId, LocalDate fecha) {
+    public DisponibilidadSalaResponse consultar(UUID salaId, LocalDate fecha, UUID reservaExcluida) {
         var ahora = reloj.instant();
         if (fecha.isBefore(ahora.atZone(CalendarioSalaService.ZONA_HORARIA).toLocalDate())) {
             throw new FechaNoPermitidaException("Selecciona hoy o una fecha posterior para reservar.");
@@ -44,7 +44,7 @@ public class FranjasReservaService {
         var maxima = politicas.duracionMaximaVigente(ahora);
         var bloque = maxima == null ? duracion : Duration.ofMinutes(Math.min(duracion.toMinutes(), maxima));
         var franjas = new ArrayList<Franja>();
-        for (var tramo : calendario.disponibilidad(salaId, fecha).franjas()) {
+        for (var tramo : calendario.disponibilidad(salaId, fecha, reservaExcluida).franjas()) {
             if (tramo.estado() != LIBRE) {
                 agregar(franjas, tramo);
             } else {

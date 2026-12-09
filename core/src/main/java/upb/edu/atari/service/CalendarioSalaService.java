@@ -50,6 +50,10 @@ public class CalendarioSalaService {
     }
 
     public DisponibilidadSalaResponse disponibilidad(UUID salaId, LocalDate fecha) {
+        return disponibilidad(salaId, fecha, null);
+    }
+
+    public DisponibilidadSalaResponse disponibilidad(UUID salaId, LocalDate fecha, UUID reservaExcluida) {
         var sala = salas.buscar(salaId, LockModeType.NONE).orElseThrow(RecursoNoEncontradoException::new);
         var inicio = fecha.atStartOfDay(ZONA_HORARIA).toInstant();
         var fin = fecha.plusDays(1).atStartOfDay(ZONA_HORARIA).toInstant();
@@ -60,7 +64,7 @@ public class CalendarioSalaService {
         var aperturas = aperturasDelDia(horarios.listarPorSala(salaId), fecha);
         var bloqueos = cierres.buscarSolapados(salaId, inicio, fin).stream()
                 .map(cierre -> new Intervalo(cierre.getInicio(), cierre.getFin())).toList();
-        var ocupaciones = reservas.buscarConfirmadasSolapadas(salaId, inicio, fin).stream()
+        var ocupaciones = reservas.buscarConfirmadasSolapadas(salaId, inicio, fin, reservaExcluida).stream()
                 .map(reserva -> new Intervalo(reserva.getInicio(), reserva.getFin())).toList();
 
         var limites = new TreeSet<>(List.of(inicio, fin));
@@ -121,14 +125,18 @@ public class CalendarioSalaService {
         exigirAceptacion(afectadas, aceptadas);
     }
 
-    public void advertirCierre(UUID salaId, Instant inicio, Instant fin, Set<UUID> aceptadas) {
+    public void advertirCierre(Set<UUID> salaIds, Instant inicio, Instant fin, Set<UUID> aceptadas) {
         if (!inicio.isBefore(fin)) {
             throw new IntervaloCatalogoInvalidoException();
         }
         Instant ahora = Instant.now();
         Instant desde = inicio.isBefore(ahora) ? ahora : inicio;
         if (desde.isBefore(fin)) {
-            exigirAceptacion(reservas.buscarConfirmadasSolapadas(salaId, desde, fin), aceptadas);
+            var afectadas = salaIds.stream()
+                    .flatMap(id -> reservas.buscarConfirmadasSolapadas(id, desde, fin).stream())
+                    .sorted(Comparator.comparing(Reserva::getInicio).thenComparing(Reserva::getId))
+                    .toList();
+            exigirAceptacion(afectadas, aceptadas);
         }
     }
 
@@ -160,7 +168,7 @@ public class CalendarioSalaService {
 
     private List<Intervalo> aperturasDelDia(List<HorarioSala> horarios, LocalDate fecha) {
         return horarios.stream()
-                .filter(horario -> horario.getDiaSemana() == fecha.getDayOfWeek().getValue())
+                .filter(horario -> horario.aplicaEn(fecha))
                 .map(horario -> new Intervalo(
                         fecha.atTime(horario.getAbre()).atZone(ZONA_HORARIA).toInstant(),
                         fecha.atTime(horario.getCierra()).atZone(ZONA_HORARIA).toInstant()

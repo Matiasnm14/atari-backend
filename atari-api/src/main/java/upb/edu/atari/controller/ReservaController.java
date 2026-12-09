@@ -2,21 +2,26 @@ package upb.edu.atari.controller;
 
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.Valid;
-import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
-
-import upb.edu.atari.repository.dto.ReservaRequest;
+import upb.edu.atari.repository.dto.CancelarReservaGestionRequest;
+import upb.edu.atari.repository.dto.HistorialReservaResponse;
+import upb.edu.atari.repository.dto.ModificarReservaGestionRequest;
+import upb.edu.atari.repository.dto.ReservaGestionResponse;
 import upb.edu.atari.repository.dto.ReservaResponse;
+import upb.edu.atari.repository.enums.EstadoReserva;
 import upb.edu.atari.service.ReservaService;
 
+import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 
 @RestController
@@ -29,32 +34,32 @@ public class ReservaController {
         this.service = service;
     }
 
-    @PostMapping
-    public ResponseEntity<ReservaResponse> crear(@Valid @RequestBody ReservaRequest datos) {
-        var entity = service.crear(datos);
-        var location = ServletUriComponentsBuilder.fromCurrentRequestUri()
-                .path("/{id}")
-                .buildAndExpand(entity.id())
-                .toUri();
-        return ResponseEntity.created(location).body(entity);
+    @GetMapping
+    public List<ReservaGestionResponse> listar(@RequestParam(required = false) UUID salaId,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fecha,
+            @RequestParam(required = false) EstadoReserva estado) {
+        return service.listarGestion(salaId, fecha, estado);
     }
 
     @GetMapping("/{id}")
-    public ReservaResponse obtener(@PathVariable UUID id) {
+    public ReservaGestionResponse obtener(@PathVariable UUID id) {
         return service.obtener(id);
     }
 
-    @PutMapping("/{id}")
-    public ReservaResponse actualizar(
-            @PathVariable UUID id,
-            @Valid @RequestBody ReservaRequest datos
-    ) {
-        return service.actualizar(id, datos);
+    @GetMapping("/{id}/historial")
+    public List<HistorialReservaResponse> historial(@PathVariable UUID id) {
+        return service.listarHistorialGestion(id);
     }
 
-    @DeleteMapping("/{id}")
-    public ResponseEntity<Void> eliminar(@PathVariable UUID id) {
-        service.eliminar(id);
-        return ResponseEntity.noContent().build();
+    @PatchMapping("/{id}")
+    public ReservaResponse modificar(@AuthenticationPrincipal UUID gestorId, @PathVariable UUID id,
+                                     @Valid @RequestBody ModificarReservaGestionRequest datos) {
+        return service.modificarGestion(gestorId, id, datos);
+    }
+
+    @PostMapping("/{id}/cancelacion")
+    public ReservaResponse cancelar(@AuthenticationPrincipal UUID gestorId, @PathVariable UUID id,
+                                    @Valid @RequestBody CancelarReservaGestionRequest datos) {
+        return service.cancelarGestion(gestorId, id, datos.motivo());
     }
 }

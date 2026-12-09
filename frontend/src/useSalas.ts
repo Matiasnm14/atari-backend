@@ -4,7 +4,7 @@ import type { FichaSala, Sala } from './api'
 
 type Fichas = Record<string, { ficha: FichaSala } | { error: string }>
 
-export function useSalas(ruta: string, revision: number) {
+export function useSalas(ruta: string, revision: number, cargarFichas = true) {
   const [salas, setSalas] = useState<Sala[] | null>(null)
   const [fichas, setFichas] = useState<Fichas>({})
   const [error, setError] = useState('')
@@ -17,6 +17,7 @@ export function useSalas(ruta: string, revision: number) {
       if (signal.aborted) return
       setSalas(catalogo)
       setFichas({})
+      if (!cargarFichas) return
       for (const sala of catalogo) {
         void api<FichaSala>(`/api/salas/${sala.id}`, { signal })
           .then(ficha => {
@@ -30,7 +31,7 @@ export function useSalas(ruta: string, revision: number) {
       if (!signal.aborted) setError(mensaje(error))
     })
     return () => controlador.abort()
-  }, [ruta, revision])
+  }, [ruta, revision, cargarFichas])
 
   return { salas, fichas, error }
 }

@@ -6,11 +6,14 @@ import org.springframework.transaction.annotation.Transactional;
 
 import upb.edu.atari.repository.dto.CierreSalaRequest;
 import upb.edu.atari.repository.dto.CierreSalaResponse;
+import upb.edu.atari.repository.dto.CierresSalaRequest;
+import upb.edu.atari.repository.dto.CierresSalaResponse;
 import upb.edu.atari.repository.entity.CierreSala;
 import upb.edu.atari.repository.repos.CierreSalaRepository;
 import upb.edu.atari.service.exception.ConflictoCatalogoException;
 import upb.edu.atari.service.exception.RecursoNoEncontradoException;
 
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -33,7 +36,7 @@ public class CierreSalaService {
 
     public CierreSalaResponse crear(CierreSalaRequest datos, UUID gestorId, Set<UUID> reservasAceptadas) {
         calendario.bloquearSalas(datos.salaId());
-        calendario.advertirCierre(datos.salaId(), datos.inicio(), datos.fin(), reservasAceptadas);
+        calendario.advertirCierre(Set.of(datos.salaId()), datos.inicio(), datos.fin(), reservasAceptadas);
         var entity = new CierreSala(
                 datos.salaId(),
                 datos.inicio(),
@@ -43,6 +46,18 @@ public class CierreSalaService {
         );
         repository.crear(entity);
         return new CierreSalaResponse(entity);
+    }
+
+    public CierresSalaResponse crearParaSalas(CierresSalaRequest datos, UUID gestorId, Set<UUID> reservasAceptadas) {
+        calendario.bloquearSalas(datos.salaIds().toArray(UUID[]::new));
+        var existentes = repository.salasConCierre(datos.salaIds(), datos.inicio(), datos.fin(), datos.motivo());
+        var pendientes = new HashSet<>(datos.salaIds());
+        pendientes.removeAll(existentes);
+        calendario.advertirCierre(pendientes, datos.inicio(), datos.fin(), reservasAceptadas);
+        for (var id : pendientes) {
+            repository.crear(new CierreSala(id, datos.inicio(), datos.fin(), datos.motivo(), gestorId));
+        }
+        return new CierresSalaResponse(pendientes.size(), existentes.size());
     }
 
     @Transactional(readOnly = true)
@@ -59,7 +74,7 @@ public class CierreSalaService {
         var entity = obtenerBloqueado(id, salaAnterior);
         if (!salaAnterior.equals(datos.salaId()) || datos.inicio().isBefore(entity.getInicio())
                 || datos.fin().isAfter(entity.getFin())) {
-            calendario.advertirCierre(datos.salaId(), datos.inicio(), datos.fin(), reservasAceptadas);
+            calendario.advertirCierre(Set.of(datos.salaId()), datos.inicio(), datos.fin(), reservasAceptadas);
         }
         entity.actualizar(
                 datos.salaId(),

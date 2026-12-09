@@ -17,6 +17,7 @@ function App() {
   const [menuAbierto, setMenuAbierto] = useState(false)
   const [seccion, setSeccion] = useState<'salas' | 'reservas'>('salas')
   const [confirmando, setConfirmando] = useState(false)
+  const [revisionDisponibilidad, setRevisionDisponibilidad] = useState(0)
   const tituloIngreso = useRef<HTMLHeadingElement>(null)
   const reenfocarIngreso = useRef(false)
   const enfocarContenido = useRef(false)
@@ -152,7 +153,7 @@ function App() {
           <span className="marca">Atari UPB</span>
           {!sesion.esGestor && <nav className="nav-estudiante" aria-label="Estudiante">
             <button type="button" aria-current={seccion === 'salas' ? 'page' : undefined}
-              onClick={() => navegar('salas')}>Salas</button>
+              disabled={confirmando} onClick={() => navegar('salas')}>Salas</button>
             <button type="button" aria-current={seccion === 'reservas' ? 'page' : undefined}
               disabled={confirmando} onClick={() => navegar('reservas')}>Mis reservas</button>
           </nav>}
@@ -169,8 +170,9 @@ function App() {
       {sesion.esGestor ? <PanelSalas /> : (
         <>
           <CatalogoSalas puedeReservar={sesion.puedeReservar} oculto={seccion === 'reservas'}
-            confirmando={confirmando} cambiarConfirmando={setConfirmando} />
-          {seccion === 'reservas' && <MisReservas />}
+            confirmando={confirmando} cambiarConfirmando={setConfirmando} revisionDisponibilidad={revisionDisponibilidad} />
+          {seccion === 'reservas' && <MisReservas puedeReservar={sesion.puedeReservar} confirmando={confirmando}
+            cambiarConfirmando={setConfirmando} actualizarDisponibilidad={() => setRevisionDisponibilidad(actual => actual + 1)} />}
         </>
       )}
     </>

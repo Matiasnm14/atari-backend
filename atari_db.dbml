@@ -96,16 +96,20 @@ Table salas_equipamientos {
 Table horarios_sala {
   id uuid [pk]
   sala_id uuid [not null]
-  dia_semana smallint [not null, note: 'ISO: 1 = lunes, 7 = domingo. Una apertura que cruza medianoche se divide en dos tramos.']
+  dia_semana smallint [note: 'ISO: 1 = lunes, 7 = domingo. Solo para horarios semanales.']
+  fecha_inicio date [note: 'Primer día de vigencia, inclusive.']
+  fecha_fin date [note: 'Último día de vigencia, inclusive.']
   abre time [not null]
   cierra time [not null]
 
   indexes {
     (sala_id, dia_semana, abre, cierra) [unique]
+    (sala_id, fecha_inicio, fecha_fin, abre, cierra) [unique, name: 'horario_fechas_unico']
   }
 
   checks {
     `dia_semana BETWEEN 1 AND 7` [name: 'horario_dia_valido']
+    `(dia_semana IS NOT NULL AND fecha_inicio IS NULL AND fecha_fin IS NULL) OR (dia_semana IS NULL AND fecha_inicio IS NOT NULL AND fecha_fin IS NOT NULL AND fecha_inicio <= fecha_fin)` [name: 'horario_vigencia_valida']
     `abre < cierra` [name: 'horario_intervalo_valido']
   }
 }

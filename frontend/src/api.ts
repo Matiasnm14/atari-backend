@@ -3,7 +3,10 @@ export type Sala = {
   id: string; codigo: string; nombre: string; ubicacion: string; capacidad: number; habilitada: boolean
 }
 export type FichaSala = Sala & { equipamiento: (Equipo & { cantidad: number })[] }
-export type Horario = { id: string; diaSemana: number; abre: string; cierra: string }
+export type Horario = { id: string; abre: string; cierra: string } & (
+  { diaSemana: number; fechaInicio: null; fechaFin: null } |
+  { diaSemana: null; fechaInicio: string; fechaFin: string }
+)
 export type Cierre = { id: string; inicio: string; fin: string; motivo: string }
 export type Equipo = { id: string; nombre: string }
 export type Asignacion = { equipamientoId: string; cantidad: number }
@@ -12,10 +15,14 @@ export type ReservaConfirmada = { id: string; inicio: string; fin: string; estad
 export type Constancia = {
   id: string; codigoConstancia: string; salaId: string; salaNombre: string
   inicio: string; fin: string; estado: 'confirmada' | 'cancelada'
+  plazoCancelacionMin: number | null; plazoModificacionMin: number | null
 }
-export type ReservaAfectada = { id: string; inicio: string; fin: string }
+export type ReservasGestion = Omit<Constancia, 'plazoCancelacionMin' | 'plazoModificacionMin'> & {
+  codigoEstudiante: string; canceladaEn: string | null
+}
+export type ReservaAfectada = { id: string; salaId: string; inicio: string; fin: string }
 export type Accion = {
-  metodo: 'POST' | 'PUT' | 'DELETE'
+  metodo: 'POST' | 'PUT' | 'PATCH' | 'DELETE'
   ruta: string
   datos?: Record<string, unknown>
 }

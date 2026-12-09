@@ -41,7 +41,7 @@ HU-01 y RF-01 usan cuentas ficticias únicamente en `demo` y `test`. Activa `dev
 
 Para probar ambas cuentas abre dos sesiones de navegador, inicia sesión como `DEMO-E01` y `DEMO-E02`, y verifica `puedeReservar: true` en `GET /api/auth/me`. El nombre de cada cuenta ficticia identifica la sede. El modelo de usuarios carece de un campo de sede y la validación usa la cuenta activa y el perfil estudiantil habilitado.
 
-Para probar la confirmación, asigna un horario semanal a una sala habilitada y publica una política que entre en vigor en el entorno de demo con la sesión de `DEMO-G01`. Luego usa `POST /api/reservas` con `salaId`, `inicio` y `fin` en dos franjas distintas dentro de ese horario. La API toma el estudiante de la sesión y selecciona la política vigente.
+Para probar la confirmación, asigna un horario a una sala habilitada y publica una política que entre en vigor en el entorno de demo con la sesión de `DEMO-G01`. Luego usa `POST /api/reservas` con `salaId`, `inicio` y `fin` en dos franjas distintas dentro de ese horario. La API toma el estudiante de la sesión y selecciona la política vigente.
 
 El perfil `demo` por sí solo usa cookies seguras y se sirve por HTTPS. Un código desconocido, una contraseña incorrecta o una confirmación sin sesión devuelve `401`. Una sesión sin perfil estudiantil habilitado, con cuenta inactiva o sin permiso de gestor recibe `403` en la operación correspondiente. Una fuente de identidad indisponible devuelve `503`. La integración con la fuente institucional depende de la autorización de la UPB.
 
@@ -57,11 +57,13 @@ npm ci
 npm run dev
 ```
 
-Abre [el panel local](http://localhost:5173) e inicia sesión con `DEMO-G01`. Si la API usa otro puerto, define `ATARI_API_URL` para iniciar Vite. Desde el panel puedes mantener las salas, asignar equipos, editar el horario semanal, registrar cierres y consultar la disponibilidad por fecha. En **Políticas** puedes consultar las versiones publicadas y activar o programar una versión nueva. Las fechas y horas del panel se interpretan en hora de Bolivia.
+Abre [el panel local](http://localhost:5173) e inicia sesión con `DEMO-G01`. Si la API usa otro puerto, define `ATARI_API_URL` para iniciar Vite. Desde el panel puedes mantener las salas, asignar equipos, editar horarios, registrar cierres y consultar la disponibilidad por fecha. En **Políticas** puedes consultar las versiones publicadas y activar o programar una versión nueva. Las fechas y horas del panel se interpretan en hora de Bolivia.
 
 Cuando una deshabilitación, una reducción de horario o un cierre afecta reservas confirmadas, la API devuelve `409 RESERVAS_AFECTADAS` con las franjas afectadas. El primer intento deja el catálogo intacto. En el panel, **Aplicar y conservar reservas** envía los identificadores revisados. Si aparece otra reserva afectada entre intentos, el panel presenta la advertencia actualizada. La confirmación de reservas comprueba el horario y los cierres al guardar.
 
-En **Gestión → Horarios → Aplicar a varias salas**, marca las salas y elige el día, la apertura y el cierre. Se agrega el horario semanal en un solo guardado. Si una sala ya tiene ese mismo día y horas, el panel lo indica y conserva su horario. Para cambiar un horario existente, vuelve a **Horarios por sala** y usa **Editar**.
+En **Gestión → Horarios**, elige una sala o pulsa **Aplicar a varias salas** y marca las que quieras. En el calendario, selecciona el primer y el último día. Las horas de apertura y cierre se aplican a todos los días del rango, incluidos ambos extremos. Usa **Solo este día** para una fecha puntual o cambia **Vigencia** a **Semanal** para repetir el horario cada semana. El guardado por lote evita duplicar horarios idénticos. Para editar un horario existente, vuelve a **Horarios por sala** y usa **Editar**.
+
+En **Gestión → Cierres** puedes usar el calendario para una sala o pulsar **Aplicar a varias salas**. El cierre es continuo desde la hora inicial del primer día hasta la hora final del último día. Si afecta reservas confirmadas, revisa la lista y confirma el cierre para conservar esas reservas y bloquear nuevas solicitudes durante el intervalo.
 
 ## Preparar la presentación
 
@@ -86,6 +88,32 @@ npm run dev
 ```
 
 El script imprime la fecha para presentar. Configura la política de prueba y los horarios de las salas A y B. Usa `DEMO-E01` y `DEMO-E02` en sesiones separadas para elegir **Sala de estudio A → 09:00 → 4 h** y probar el conflicto. `DEMO-G01` abre el panel de gestión. `DEMO-E03` tiene una reserva de ejemplo en **Mis reservas**.
+
+### HU-09 · Cancelar o modificar una reserva
+
+En **Mis reservas**, elige **Modificar** para cambiar la sala, la fecha o el horario. Abre **Ver constancia** para comprobar el nuevo horario y el mismo código. Con **Cancelar → Confirmar cancelación**, la reserva queda cancelada y la franja se libera. Ambos cambios quedan registrados en el historial.
+
+El script de demo configura un plazo de **30 minutos antes del inicio** para cada acción. El plazo se toma de la política asociada a cada reserva. La reprogramación evalúa la nueva franja con la política vigente y vincula esa versión a la reserva. Con un plazo sin configurar, la acción se permite hasta antes del inicio. Los plazos institucionales quedan pendientes de aprobación.
+
+### HU-10 · Intervención del gestor
+
+Con `DEMO-G01`, abre **Reservas** en el panel, filtra por sala, fecha de inicio en hora de Bolivia y estado, y abre **Ver detalle**. En la demo, un gestor activo puede reprogramar o cancelar una reserva confirmada que aún no empezó. Debe registrar el motivo, por ejemplo un cierre de la sala o una solicitud del estudiante. El plazo del estudiante no limita una intervención de soporte. Al reprogramar se comprueban la habilitación del estudiante, la política vigente, los horarios, los cierres y los solapamientos.
+
+La bitácora muestra la acción, el gestor de la sesión, la fecha, el motivo y el antes y después. La reserva y su evento se guardan en una sola transacción. El alcance y las causas definitivas de intervención quedan pendientes de aprobación institucional.
+
+| Operación | Ruta |
+| --- | --- |
+| Listar y filtrar | `GET /api/gestion/reservas` con `salaId`, `fecha` y `estado` opcionales |
+| Detalle | `GET /api/gestion/reservas/{id}` |
+| Bitácora | `GET /api/gestion/reservas/{id}/historial` |
+| Reprogramar | `PATCH /api/gestion/reservas/{id}` con `salaId`, `inicio`, `fin` y `motivo` |
+| Cancelar | `POST /api/gestion/reservas/{id}/cancelacion` con `motivo` |
+
+### HU-11 · Reporte de reservas
+
+Con `DEMO-G01`, abre **Reportes**, selecciona un rango de fechas y consulta todas las salas o una en particular. El reporte abre con el mes actual. Muestra el total de reservas confirmadas y canceladas, con el desglose por sala. Los dos extremos del rango se incluyen según la fecha de inicio de cada reserva en hora de Bolivia. El estado es el actual. Una reserva reprogramada cuenta en su sala y fecha nuevas, y un período sin registros devuelve totales en cero.
+
+La API de gestor expone `GET /api/gestion/reportes/reservas` con `desde` y `hasta` en formato `YYYY-MM-DD` y `salaId` opcional.
 
 Si el backend escucha en otro puerto, exporta `ATARI_API_URL` con su origen antes de preparar o abrir el frontend. Por ejemplo, `export ATARI_API_URL=http://127.0.0.1:8088`.
 
@@ -143,11 +171,11 @@ Calcula el porcentaje mensual en hora de Bolivia dividiendo los minutos con `204
 
 Usa una sesión de `DEMO-G01` para operar el CRUD de la demo. La API comprueba en la base de datos que la cuenta sigue activa y conserva el permiso de gestor.
 
-Los doce recursos están bajo `/api/gestion`. Cada uno permite crear con `POST`, consultar un registro con `GET`, reemplazar sus campos editables con `PUT` y eliminarlo con `DELETE`. Un `POST` exitoso devuelve la URL del nuevo registro en `Location`.
+Los recursos de la tabla permiten crear con `POST`, consultar un registro con `GET`, reemplazar sus campos editables con `PUT` y eliminarlo con `DELETE`. Un `POST` exitoso devuelve la URL del nuevo registro en `Location`. Las reservas se modifican mediante las operaciones auditadas de HU-10 y su bitácora se puede consultar.
 
 | Recursos | Forma de consultar, actualizar y eliminar |
 | --- | --- |
-| `usuarios-universitarios`, `salas`, `equipamientos`, `horarios-sala`, `cierres-sala`, `politicas`, `reservas`, `historial-reserva`, `incidencias-tecnicas`, `suspensiones-estudiante` | `/api/gestion/{recurso}/{id}` |
+| `usuarios-universitarios`, `salas`, `equipamientos`, `horarios-sala`, `cierres-sala`, `politicas`, `incidencias-tecnicas`, `suspensiones-estudiante` | `/api/gestion/{recurso}/{id}` |
 | `perfiles-estudiante` | `/api/gestion/perfiles-estudiante/{usuarioId}` |
 | `salas-equipamientos` | `/api/gestion/salas-equipamientos/{salaId}/{equipamientoId}` |
 

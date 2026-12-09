@@ -14,6 +14,7 @@ import upb.edu.atari.service.exception.ConflictoCatalogoException;
 import upb.edu.atari.service.exception.IntervaloCatalogoInvalidoException;
 import upb.edu.atari.service.exception.RecursoNoEncontradoException;
 
+import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
 import java.util.Set;
@@ -43,12 +44,14 @@ public class HorarioSalaService {
     }
 
     public HorarioSalasResponse crearParaSalas(HorarioSalasRequest datos) {
-        validarIntervalo(datos.abre(), datos.cierra());
+        validarHorario(datos.diaSemana(), datos.fechaInicio(), datos.fechaFin(), datos.abre(), datos.cierra());
         calendario.bloquearSalas(datos.salaIds().toArray(UUID[]::new));
-        var existentes = repository.salasConHorario(datos.salaIds(), datos.diaSemana(), datos.abre(), datos.cierra());
+        var existentes = repository.salasConHorario(datos.salaIds(), datos.diaSemana(), datos.fechaInicio(),
+                datos.fechaFin(), datos.abre(), datos.cierra());
         for (var id : datos.salaIds()) {
             if (!existentes.contains(id)) {
-                repository.crear(new HorarioSala(id, datos.diaSemana(), datos.abre(), datos.cierra()));
+                repository.crear(new HorarioSala(id, datos.diaSemana(), datos.fechaInicio(), datos.fechaFin(),
+                        datos.abre(), datos.cierra()));
             }
         }
         return new HorarioSalasResponse(datos.salaIds().size() - existentes.size(), existentes.size());
@@ -70,6 +73,8 @@ public class HorarioSalaService {
         entity.actualizar(
                 datos.salaId(),
                 datos.diaSemana(),
+                datos.fechaInicio(),
+                datos.fechaFin(),
                 datos.abre(),
                 datos.cierra()
         );
@@ -94,13 +99,21 @@ public class HorarioSalaService {
     }
 
     private HorarioSala horarioPropuesto(HorarioSalaRequest datos) {
-        validarIntervalo(datos.abre(), datos.cierra());
-        return new HorarioSala(datos.salaId(), datos.diaSemana(), datos.abre(), datos.cierra());
+        validarHorario(datos.diaSemana(), datos.fechaInicio(), datos.fechaFin(), datos.abre(), datos.cierra());
+        return new HorarioSala(datos.salaId(), datos.diaSemana(), datos.fechaInicio(), datos.fechaFin(),
+                datos.abre(), datos.cierra());
     }
 
-    private void validarIntervalo(LocalTime abre, LocalTime cierra) {
+    private void validarHorario(Short diaSemana, LocalDate fechaInicio, LocalDate fechaFin,
+                                LocalTime abre, LocalTime cierra) {
         if (!abre.isBefore(cierra)) {
             throw new IntervaloCatalogoInvalidoException();
+        }
+        boolean semanal = diaSemana != null && fechaInicio == null && fechaFin == null;
+        boolean porFechas = diaSemana == null && fechaInicio != null && fechaFin != null && !fechaFin.isBefore(fechaInicio);
+        if (!semanal && !porFechas) {
+            throw new IntervaloCatalogoInvalidoException(
+                    "Elige un día semanal o un rango con fecha final igual o posterior a la inicial.");
         }
     }
 }

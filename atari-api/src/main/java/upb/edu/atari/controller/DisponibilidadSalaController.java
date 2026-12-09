@@ -34,6 +34,6 @@ public class DisponibilidadSalaController {
             @Parameter(description = "Devuelve las franjas seleccionables para reservar.")
             @RequestParam(defaultValue = "false") boolean porBloques
     ) {
-        return porBloques ? franjas.consultar(id, fecha) : calendario.disponibilidad(id, fecha);
+        return porBloques ? franjas.consultar(id, fecha, null) : calendario.disponibilidad(id, fecha);
     }
 }

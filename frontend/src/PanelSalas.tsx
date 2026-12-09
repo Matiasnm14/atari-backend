@@ -3,24 +3,42 @@ import type { FormEvent } from 'react'
 import { api, ejecutar, ErrorApi, mensaje } from './api'
 import type { Accion, Asignacion, Cierre, Equipo, Franja, Horario, ReservaAfectada, Sala } from './api'
 import { PanelPoliticas } from './PanelPoliticas'
-import { conHoraBolivia, ErrorConsulta, EstadoFranja, fechaHoraBolivia, fechaHoraCampo, hoyBolivia, textoEquipamiento } from './ui'
+import { PanelReportes } from './PanelReportes'
+import { PanelReservasGestion } from './PanelReservasGestion'
+import { SelectorFecha } from './SelectorFecha'
+import { conHoraBolivia, ErrorConsulta, EstadoFranja, fechaBolivia, fechaHoraBolivia, fechaNumerica, horaBolivia, hoyBolivia, textoEquipamiento } from './ui'
 import { useSalas } from './useSalas'
 
 const gestion = '/api/gestion'
 const rutaLoteHorarios = `${gestion}/horarios-sala/lote`
+const rutaLoteCierres = `${gestion}/cierres-sala/lote`
 const dias = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo']
-const secciones = ['Salas', 'Horarios', 'Cierres', 'Políticas'] as const
+const secciones = ['Salas', 'Horarios', 'Cierres', 'Reservas', 'Reportes', 'Políticas'] as const
 type Seccion = typeof secciones[number]
 const tabs = ['Datos', 'Equipamiento', 'Disponibilidad'] as const
 type Tab = typeof tabs[number]
 type DatosSala = { salaId: string; horarios: Horario[]; cierres: Cierre[]; equipos: Equipo[]; asignaciones: Asignacion[] }
 type Advertencia = { accion: Accion; reservas: ReservaAfectada[] }
-type HorariosAplicados = { creados: number; existentes: number }
+type CambiosAplicados = { creados: number; existentes: number }
 
 const text = (datos: FormData, campo: string) => String(datos.get(campo) ?? '').trim()
 const leerHorario = (datos: FormData) => ({
-  diaSemana: Number(datos.get('diaSemana')), abre: text(datos, 'abre'), cierra: text(datos, 'cierra'),
+  ...(datos.has('diaSemana') ? { diaSemana: Number(datos.get('diaSemana')) } : {
+    fechaInicio: text(datos, 'fechaInicio'), fechaFin: text(datos, 'fechaFin'),
+  }),
+  abre: text(datos, 'abre'), cierra: text(datos, 'cierra'),
 })
+const leerCierre = (datos: FormData) => ({
+  inicio: conHoraBolivia(`${text(datos, 'fechaInicio')}T${text(datos, 'horaInicio')}`),
+  fin: conHoraBolivia(`${text(datos, 'fechaFin')}T${text(datos, 'horaFin')}`),
+  motivo: text(datos, 'motivo'),
+})
+
+function vigenciaHorario(horario: Horario) {
+  if (horario.diaSemana != null) return `Cada ${dias[horario.diaSemana - 1].toLowerCase()}`
+  const inicio = fechaNumerica(horario.fechaInicio)
+  return horario.fechaInicio === horario.fechaFin ? inicio : `${inicio} – ${fechaNumerica(horario.fechaFin)}`
+}
 
 export function PanelSalas() {
   const [seleccion, setSeleccion] = useState('')
@@ -33,7 +51,7 @@ export function PanelSalas() {
   const [revision, setRevision] = useState(0)
   const [revisionSalas, setRevisionSalas] = useState(0)
   const [horario, setHorario] = useState<Horario | null>(null)
-  const [horariosVariasSalas, setHorariosVariasSalas] = useState(false)
+  const [variasSalas, setVariasSalas] = useState(false)
   const [cierre, setCierre] = useState<Cierre | null>(null)
   const [advertencia, setAdvertencia] = useState<Advertencia | null>(null)
   const [ocupado, setOcupado] = useState(false)
@@ -49,7 +67,7 @@ export function PanelSalas() {
   const tab = seccion === 'Horarios' || seccion === 'Cierres' ? seccion : tabSala
   const salaId = seccion === 'Salas' || salas?.some(item => item.id === seleccion) ? seleccion : salas?.[0]?.id ?? ''
   const sala = salas?.find(item => item.id === salaId)
-  const mostrarEditor = !horariosVariasSalas && (seccion !== 'Salas' || editorAbierto)
+  const mostrarEditor = !variasSalas && (seccion === 'Horarios' || seccion === 'Cierres' || (seccion === 'Salas' && editorAbierto))
 
   useEffect(() => {
     if (enfocarTitulo.current) {
@@ -63,7 +81,7 @@ export function PanelSalas() {
   }, [advertencia])
 
   useEffect(() => {
-    if (!salaId || !mostrarEditor || seccion === 'Políticas' || tab === 'Datos' || tab === 'Disponibilidad') return
+    if (!salaId || !mostrarEditor || tab === 'Datos' || tab === 'Disponibilidad') return
     let vigente = true
     const filtro = `?salaId=${salaId}`
     void Promise.all([
@@ -102,7 +120,7 @@ export function PanelSalas() {
     if (seccion === destino) return
     limpiarEditor()
     setEditorAbierto(false)
-    setHorariosVariasSalas(false)
+    setVariasSalas(false)
     setTabSala('Datos')
     setSeccion(destino)
     enfocarTitulo.current = true
@@ -129,7 +147,7 @@ export function PanelSalas() {
     setAviso('')
     setAdvertencia(null)
     try {
-      const resultado = await ejecutar<Sala | HorariosAplicados | undefined>(accion, aceptadas)
+      const resultado = await ejecutar<Sala | CambiosAplicados | undefined>(accion, aceptadas)
       if (accion.ruta === `${gestion}/salas` && accion.metodo === 'POST' && resultado && 'id' in resultado) {
         setSeleccion(resultado.id)
         cerrarEditor()
@@ -139,7 +157,9 @@ export function PanelSalas() {
       }
       if (accion.ruta.startsWith(`${gestion}/horarios-sala`)) setHorario(null)
       if (accion.ruta.startsWith(`${gestion}/cierres-sala`)) setCierre(null)
-      setAviso(resultado && 'creados' in resultado ? resumenHorarios(resultado) : 'Cambio guardado.')
+      setAviso(resultado && 'creados' in resultado
+        ? resumenLote(resultado, accion.ruta === rutaLoteCierres)
+        : 'Cambio guardado.')
       setFranjas(null)
       setErrorFranjas('')
       setDetalle(null)
@@ -196,18 +216,42 @@ export function PanelSalas() {
             <button type="button" className="secundario" disabled={ocupado || !!advertencia}
               onClick={cerrarEditor}>← Volver a salas</button>
           ) : <button type="button" onClick={() => abrirSala('')}>Nueva sala</button>)}
-          {seccion === 'Horarios' && !!salas?.length && (
-            <button type="button" className={horariosVariasSalas ? 'secundario' : undefined} disabled={ocupado || !!advertencia}
+          {(seccion === 'Horarios' || seccion === 'Cierres') && !!salas?.length && (
+            <button type="button" className={variasSalas ? 'secundario' : undefined} disabled={ocupado || !!advertencia}
               onClick={() => {
                 limpiarEditor()
-                setHorariosVariasSalas(!horariosVariasSalas)
-              }}>{horariosVariasSalas ? 'Volver a horarios por sala' : 'Aplicar a varias salas'}</button>
+                setVariasSalas(!variasSalas)
+              }}>{variasSalas ? `Volver a ${seccion.toLowerCase()} por sala` : 'Aplicar a varias salas'}</button>
           )}
         </div>
-        {!horariosVariasSalas && aviso && <p className="exito" role="status">{aviso}</p>}
+        {!variasSalas && aviso && <p className="exito" role="status">{aviso}</p>}
+        {advertencia && <section className="advertencia editor-gestion" aria-labelledby="titulo-advertencia">
+          <h3 id="titulo-advertencia" ref={tituloAdvertencia} tabIndex={-1}>Reservas confirmadas afectadas</h3>
+          <p>Al aplicar el cambio, se conservan estas reservas ya confirmadas y se modifica la disponibilidad para futuras solicitudes.</p>
+          <ul>
+            {advertencia.reservas.map(reserva => (
+              <li key={reserva.id}>
+                {variasSalas && <strong>{salas?.find(item => item.id === reserva.salaId)?.nombre ?? 'Sala'} · </strong>}
+                {fechaHoraBolivia(reserva.inicio)} – {fechaHoraBolivia(reserva.fin)}
+              </li>
+            ))}
+          </ul>
+          <div className="fila">
+            <button disabled={ocupado}
+              onClick={() => void guardar(advertencia.accion, advertencia.reservas.map(reserva => reserva.id))}>
+              Aplicar y conservar reservas
+            </button>
+            <button type="button" className="secundario" onClick={() => {
+              setAdvertencia(null)
+              requestAnimationFrame(() => controlAnterior.current?.focus())
+            }}>Revisar cambio</button>
+          </div>
+        </section>}
         {seccion !== 'Políticas' && errorSalas && <ErrorConsulta error={errorSalas}
           reintentar={() => setRevisionSalas(actual => actual + 1)} />}
         {seccion === 'Políticas' && <PanelPoliticas />}
+        {seccion === 'Reservas' && <PanelReservasGestion salas={salas ?? []} ocupado={ocupado} cambiarOcupado={setOcupado} />}
+        {seccion === 'Reportes' && <PanelReportes salas={salas ?? []} />}
         {seccion === 'Salas' && !editorAbierto && (
           !salas ? (!errorSalas && <p role="status">Cargando salas…</p>) :
             salas.length === 0 ? <p role="status">Aún no hay salas registradas.</p> : (
@@ -248,11 +292,9 @@ export function PanelSalas() {
               </div>
             )
         )}
-        {horariosVariasSalas && salas && <HorarioVariasSalas salas={salas} ocupado={ocupado} error={error} aviso={aviso}
-          aplicar={campos => void guardar({
-            metodo: 'POST', ruta: rutaLoteHorarios, datos: { ...leerHorario(campos), salaIds: campos.getAll('salaIds') },
-          })} />}
-        {!horariosVariasSalas && seccion !== 'Salas' && seccion !== 'Políticas' && (
+        {variasSalas && salas && <FormularioVariasSalas salas={salas} esCierre={seccion === 'Cierres'}
+          ocupado={ocupado} bloqueado={!!advertencia} error={error} aviso={aviso} aplicar={guardar} />}
+        {!variasSalas && (seccion === 'Horarios' || seccion === 'Cierres') && (
           salas?.length ? (
             <div className="selector-gestion">
               <label htmlFor="sala-gestion">Sala</label>
@@ -266,7 +308,7 @@ export function PanelSalas() {
           ) : <p role="status">{salas ? 'Crea una sala para configurar sus horarios y cierres.' : 'Cargando salas…'}</p>
         )}
 
-        {mostrarEditor && seccion !== 'Políticas' && (sala || (seccion === 'Salas' && !salaId)) && (
+        {mostrarEditor && (sala || (seccion === 'Salas' && !salaId)) && (
           <section className="tarjeta contenido editor-gestion" aria-label={sala?.nombre ?? 'Nueva sala'}>
             {seccion === 'Salas' && sala && <nav className="pestanas" aria-label="Secciones de la sala">
               {tabs.map(opcion => (
@@ -285,26 +327,6 @@ export function PanelSalas() {
             }} />}
             {sala && tab !== 'Datos' && tab !== 'Disponibilidad' && !datos && !errorDetalle &&
               <p role="status">Cargando datos de la sala…</p>}
-            {advertencia && <section className="advertencia" aria-labelledby="titulo-advertencia">
-              <h3 id="titulo-advertencia" ref={tituloAdvertencia} tabIndex={-1}>Reservas confirmadas afectadas</h3>
-              <p>Al aplicar el cambio, se conservan estas reservas ya confirmadas y se modifica la disponibilidad para futuras solicitudes.</p>
-              <ul>
-                {advertencia.reservas.map(reserva => (
-                  <li key={reserva.id}>{fechaHoraBolivia(reserva.inicio)} – {fechaHoraBolivia(reserva.fin)}</li>
-                ))}
-              </ul>
-              <div className="fila">
-                <button disabled={ocupado}
-                  onClick={() => void guardar(advertencia.accion, advertencia.reservas.map(reserva => reserva.id))}>
-                  Aplicar y conservar reservas
-                </button>
-                <button type="button" className="secundario" onClick={() => {
-                  setAdvertencia(null)
-                  requestAnimationFrame(() => controlAnterior.current?.focus())
-                }}>Revisar cambio</button>
-              </div>
-            </section>}
-
             {tab === 'Datos' && (
               <form key={salaId || 'nueva'} onSubmit={evento => enviar(evento, campos => ({
                 metodo: sala ? 'PUT' : 'POST',
@@ -335,7 +357,7 @@ export function PanelSalas() {
               <>
                 <ul className="registros">
                   {datos.horarios.map(item => <li key={item.id}>
-                    <span>{dias[item.diaSemana - 1]} · {item.abre.slice(0, 5)}–{item.cierra.slice(0, 5)}</span>
+                    <span>{vigenciaHorario(item)} · {item.abre.slice(0, 5)}–{item.cierra.slice(0, 5)}</span>
                     <button className="secundario" disabled={ocupado || !!advertencia} onClick={() => setHorario(item)}>Editar</button>
                   </li>)}
                   {!datos.horarios.length && <li>Agrega un horario para habilitar franjas de reserva.</li>}
@@ -348,7 +370,7 @@ export function PanelSalas() {
                   <fieldset disabled={ocupado || !!advertencia}>
                     <h3>{horario ? 'Editar horario' : 'Nuevo horario'}</h3>
                     <p className="nota">Hora de Bolivia</p>
-                    <CamposHorario horario={horario} />
+                    <CamposHorario horario={horario} deshabilitado={ocupado || !!advertencia} />
                     <div className="fila">
                       <button>Guardar horario</button>
                       {horario && <>
@@ -375,16 +397,11 @@ export function PanelSalas() {
                 <form key={cierre?.id ?? 'nuevo-cierre'} onSubmit={evento => enviar(evento, campos => ({
                   metodo: cierre ? 'PUT' : 'POST',
                   ruta: `${gestion}/cierres-sala${cierre ? `/${cierre.id}` : ''}`,
-                  datos: { salaId, inicio: conHoraBolivia(text(campos, 'inicio')), fin: conHoraBolivia(text(campos, 'fin')), motivo: text(campos, 'motivo') },
+                  datos: { salaId, ...leerCierre(campos) },
                 }))}>
                   <fieldset disabled={ocupado || !!advertencia}>
                     <h3>{cierre ? 'Editar cierre' : 'Nuevo cierre'}</h3>
-                    <p className="nota">Hora de Bolivia</p>
-                    <div className="campos">
-                      <label>Inicio<input type="datetime-local" name="inicio" defaultValue={cierre ? fechaHoraCampo(cierre.inicio) : undefined} required /></label>
-                      <label>Fin<input type="datetime-local" name="fin" defaultValue={cierre ? fechaHoraCampo(cierre.fin) : undefined} required /></label>
-                      <label>Motivo<input name="motivo" maxLength={250} defaultValue={cierre?.motivo} required /></label>
-                    </div>
+                    <CamposCierre cierre={cierre} deshabilitado={ocupado || !!advertencia} />
                     <div className="fila">
                       <button>Guardar cierre</button>
                       {cierre && <>
@@ -431,36 +448,43 @@ export function PanelSalas() {
   )
 }
 
-function resumenHorarios({ creados, existentes }: HorariosAplicados) {
-  if (!creados) return 'Las salas seleccionadas ya tenían ese horario.'
-  const avance = `Horario agregado a ${creados} ${creados === 1 ? 'sala' : 'salas'}.`
+function resumenLote({ creados, existentes }: CambiosAplicados, esCierre: boolean) {
+  const cambio = esCierre ? 'cierre' : 'horario'
+  if (!creados) return `Las salas seleccionadas ya tenían ese ${cambio}.`
+  const avance = `${esCierre ? 'Cierre' : 'Horario'} agregado a ${creados} ${creados === 1 ? 'sala' : 'salas'}.`
   if (!existentes) return avance
-  const previa = existentes === 1 ? '1 sala ya tenía ese horario.' : `${existentes} salas ya tenían ese horario.`
+  const previa = `${existentes} ${existentes === 1 ? 'sala ya tenía' : 'salas ya tenían'} ese ${cambio}.`
   return `${avance} ${previa}`
 }
 
-function HorarioVariasSalas({ salas, ocupado, error, aviso, aplicar }: {
-  salas: Sala[]; ocupado: boolean; error: string; aviso: string; aplicar: (campos: FormData) => void
+function FormularioVariasSalas({ salas, esCierre, ocupado, bloqueado, error, aviso, aplicar }: {
+  salas: Sala[]; esCierre: boolean; ocupado: boolean; bloqueado: boolean; error: string; aviso: string
+  aplicar: (accion: Accion) => Promise<void>
 }) {
   const [marcadas, setMarcadas] = useState<string[]>([])
   const cantidad = salas.filter(sala => marcadas.includes(sala.id)).length
   const todas = cantidad === salas.length
 
   return (
-    <section className="tarjeta contenido editor-gestion" aria-labelledby="titulo-horario-lote">
-      <h3 id="titulo-horario-lote">Agregar el mismo horario</h3>
-      <p className="nota">Elige las salas y el horario semanal en hora de Bolivia.</p>
+    <section className="tarjeta contenido editor-gestion" aria-labelledby="titulo-lote">
+      <h3 id="titulo-lote">{esCierre ? 'Agregar el mismo cierre' : 'Agregar el mismo horario'}</h3>
+      {!esCierre && <p className="nota">Elige las salas y fija las horas de apertura y cierre en hora de Bolivia.</p>}
       <form onSubmit={evento => {
         evento.preventDefault()
-        if (cantidad && !ocupado) aplicar(new FormData(evento.currentTarget))
+        if (!cantidad || ocupado || bloqueado) return
+        const campos = new FormData(evento.currentTarget)
+        void aplicar({
+          metodo: 'POST', ruta: esCierre ? rutaLoteCierres : rutaLoteHorarios,
+          datos: { ...(esCierre ? leerCierre(campos) : leerHorario(campos)), salaIds: campos.getAll('salaIds') },
+        })
       }}>
-        <fieldset disabled={ocupado}>
-          <fieldset className="salas-horario-lote">
+        <fieldset disabled={ocupado || bloqueado}>
+          <fieldset className="salas-lote">
             <legend>Salas</legend>
             <button type="button" className="secundario" onClick={() => setMarcadas(todas ? [] : salas.map(sala => sala.id))}>
               {todas ? 'Quitar selección' : 'Seleccionar todas'}
             </button>
-            <div className="opciones-horario-lote">
+            <div className="opciones-salas-lote">
               {salas.map(sala => (
                 <label className="casilla" key={sala.id}>
                   <input type="checkbox" name="salaIds" value={sala.id} checked={marcadas.includes(sala.id)}
@@ -471,9 +495,10 @@ function HorarioVariasSalas({ salas, ocupado, error, aviso, aplicar }: {
               ))}
             </div>
           </fieldset>
-          <CamposHorario />
+          {esCierre ? <CamposCierre deshabilitado={ocupado || bloqueado} />
+            : <CamposHorario deshabilitado={ocupado || bloqueado} />}
           <button type="submit" disabled={!cantidad}>
-            {ocupado ? 'Aplicando…' : cantidad ? `Aplicar a ${cantidad} ${cantidad === 1 ? 'sala' : 'salas'}` : 'Aplicar horario'}
+            {ocupado ? 'Aplicando…' : cantidad ? `Aplicar a ${cantidad} ${cantidad === 1 ? 'sala' : 'salas'}` : esCierre ? 'Aplicar cierre' : 'Aplicar horario'}
           </button>
         </fieldset>
         {error && <p role="alert" className="error">{error}</p>}
@@ -483,15 +508,65 @@ function HorarioVariasSalas({ salas, ocupado, error, aviso, aplicar }: {
   )
 }
 
-function CamposHorario({ horario }: { horario?: Horario | null }) {
+function CamposHorario({ horario, deshabilitado }: { horario?: Horario | null; deshabilitado: boolean }) {
+  const [tipo, setTipo] = useState(horario?.diaSemana != null ? 'semanal' : 'fechas')
+
   return (
-    <div className="campos">
-      <label>Día<select name="diaSemana" defaultValue={horario?.diaSemana ?? 1}>
-        {dias.map((dia, indice) => <option value={indice + 1} key={dia}>{dia}</option>)}
-      </select></label>
-      <label>Abre<input type="time" name="abre" defaultValue={horario?.abre.slice(0, 5)} required /></label>
-      <label>Cierra<input type="time" name="cierra" defaultValue={horario?.cierra.slice(0, 5)} required /></label>
-    </div>
+    <>
+      <div className="campos vigencia-horario">
+        <label>Vigencia<select value={tipo} onChange={evento => setTipo(evento.target.value)}>
+          <option value="fechas">Por fechas</option>
+          <option value="semanal">Semanal</option>
+        </select></label>
+        {tipo === 'semanal' && (
+          <label>Día de la semana<select name="diaSemana" defaultValue={horario?.diaSemana ?? 1}>
+            {dias.map((dia, indice) => <option value={indice + 1} key={dia}>{dia}</option>)}
+          </select></label>
+        )}
+        <CamposRangoFechas fechaInicio={horario?.fechaInicio} fechaFin={horario?.fechaFin}
+          oculto={tipo === 'semanal'} deshabilitado={deshabilitado} />
+      </div>
+      <div className="campos">
+        <label>Abre<input type="time" name="abre" defaultValue={horario?.abre.slice(0, 5)} required /></label>
+        <label>Cierra<input type="time" name="cierra" defaultValue={horario?.cierra.slice(0, 5)} required /></label>
+      </div>
+    </>
+  )
+}
+
+function CamposCierre({ cierre, deshabilitado }: { cierre?: Cierre | null; deshabilitado: boolean }) {
+  return (
+    <>
+      <p className="nota">El cierre es continuo desde la hora de inicio del primer día hasta la hora de fin del último día. Hora de Bolivia.</p>
+      <div className="campos vigencia-horario">
+        <CamposRangoFechas fechaInicio={cierre ? fechaBolivia(cierre.inicio) : undefined}
+          fechaFin={cierre ? fechaBolivia(cierre.fin) : undefined} deshabilitado={deshabilitado} />
+      </div>
+      <div className="campos">
+        <label>Hora de inicio<input type="time" name="horaInicio" defaultValue={cierre ? horaBolivia(cierre.inicio) : undefined} required /></label>
+        <label>Hora de fin<input type="time" name="horaFin" defaultValue={cierre ? horaBolivia(cierre.fin) : undefined} required /></label>
+        <label>Motivo<input name="motivo" maxLength={250} defaultValue={cierre?.motivo} required /></label>
+      </div>
+    </>
+  )
+}
+
+function CamposRangoFechas({ fechaInicio, fechaFin, deshabilitado, oculto = false }: {
+  fechaInicio?: string | null; fechaFin?: string | null; deshabilitado: boolean; oculto?: boolean
+}) {
+  const [rango, setRango] = useState(() => {
+    const inicio = fechaInicio ?? hoyBolivia()
+    return { inicio, fin: fechaFin ?? inicio }
+  })
+  if (oculto) return null
+
+  return (
+    <>
+      <SelectorFecha valor={rango.inicio} fin={rango.fin} cambiar={(inicio, fin) => setRango({ inicio, fin })}
+        deshabilitado={deshabilitado} />
+      <input type="hidden" name="fechaInicio" value={rango.inicio} />
+      <input type="hidden" name="fechaFin" value={rango.fin} />
+    </>
   )
 }
 

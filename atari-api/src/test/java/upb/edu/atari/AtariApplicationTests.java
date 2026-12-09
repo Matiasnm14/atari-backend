@@ -38,6 +38,7 @@ import upb.edu.atari.repository.entity.Reserva;
 import upb.edu.atari.repository.enums.EstadoReserva;
 import upb.edu.atari.repository.repos.DatosIdentidadDemoRepository;
 import upb.edu.atari.repository.repos.DatosSalasDemoRepository;
+import upb.edu.atari.repository.repos.HistorialReservaRepository;
 import upb.edu.atari.repository.repos.IncidenciaTecnicaRepository;
 import upb.edu.atari.repository.repos.ReservaRepository;
 
@@ -63,6 +64,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -109,6 +111,9 @@ class AtariApplicationTests {
     ReservaRepository reservasPersistidas;
 
     @MockitoSpyBean
+    HistorialReservaRepository historialPersistido;
+
+    @MockitoSpyBean
     IncidenciaTecnicaRepository incidenciasPersistidas;
 
     @MockitoBean
@@ -124,7 +129,7 @@ class AtariApplicationTests {
         assertThat(flyway.info().applied())
                 .extracting(MigrationInfo::getVersion)
                 .contains(MigrationVersion.fromVersion("1"), MigrationVersion.fromVersion("2"),
-                        MigrationVersion.fromVersion("3"));
+                        MigrationVersion.fromVersion("3"), MigrationVersion.fromVersion("4"));
 
         mvc.perform(get("/v3/api-docs"))
                 .andExpect(status().isOk())
@@ -135,7 +140,7 @@ class AtariApplicationTests {
     }
 
     @Test
-    void creaConsultaActualizaYEliminaEnLasDoceTablas() throws Exception {
+    void creaConsultaActualizaYEliminaRecursosDelCatalogoYSoporte() throws Exception {
         SesionPrueba sesion = iniciarSesion("DEMO-G01", "clave-gestor-prueba");
         var usuario = comprobarCrud(sesion, "usuarios-universitarios", Map.of(
                 "codigoUniversitario", "000A", "nombreCompleto", "Estudiante de prueba"),
@@ -171,43 +176,28 @@ class AtariApplicationTests {
                 "duracionMaxMin", 60, "maxReservasPorPeriodo", 2, "periodo", "semana"),
                 "duracionMaxMin", 90);
         assertThat(politica.json().get("periodo").asText()).isEqualTo("semana");
-        Map<String, Object> datosReserva = Map.of(
-                "estudianteId", usuario.id(), "salaId", sala.id(), "politicaReservaId", politica.id(),
-                "inicio", "2030-01-02T15:00:00Z", "fin", "2030-01-02T16:00:00Z");
-        var datosNoHabilitado = new HashMap<>(datosReserva);
-        datosNoHabilitado.put("estudianteId", sesion.id());
-        mvc.perform(autenticado(post("/api/gestion/reservas")
-                        .content(json.writeValueAsString(datosNoHabilitado)), sesion))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.codigo").value("ESTUDIANTE_NO_HABILITADO"));
-
-        var reserva = comprobarCrud(sesion, "reservas", datosReserva, "fin", "2030-01-02T16:30:00Z");
-        assertThat(reserva.json().get("estado").asText()).isEqualTo("confirmada");
-        assertThat(reserva.json().hasNonNull("confirmadaEn")).isTrue();
-        assertThat(json.readTree(mvc.perform(autenticado(get(reserva.ruta()), sesion))
-                .andReturn().getResponse().getContentAsString()).get("codigoConstancia"))
-                .isEqualTo(reserva.json().get("codigoConstancia"));
-
-        var historial = comprobarCrud(sesion, "historial-reserva", Map.of(
-                "reservaId", reserva.id(), "actorId", usuario.id(), "accion", "confirmacion",
-                "despues", Map.of("estado", "confirmada", "salaId", sala.id())),
-                "despues", Map.of("estado", "confirmada", "fin", "2030-01-02T16:30:00Z"));
+        var reservaId = UUID.randomUUID();
+        jdbc.sql("""
+                insert into reservas (id, codigo_constancia, estudiante_id, sala_id, politica_reserva_id, inicio, fin)
+                values (:id, :codigo, :estudiante, :sala, :politica, '2030-01-02T15:00:00Z', '2030-01-02T16:00:00Z')
+                """).param("id", reservaId).param("codigo", UUID.randomUUID()).param("estudiante", UUID.fromString(usuario.id()))
+                .param("sala", UUID.fromString(sala.id())).param("politica", UUID.fromString(politica.id())).update();
         var incidencia = comprobarCrud(sesion, "incidencias-tecnicas", Map.of(
-                "codigoCorrelacion", UUID.randomUUID().toString(), "reservaId", reserva.id(),
+                "codigoCorrelacion", UUID.randomUUID().toString(), "reservaId", reservaId.toString(),
                 "operacion", "confirmar", "codigoError", "ERROR_TEST"), "detalleSeguro", "Mensaje de prueba");
         var suspension = comprobarCrud(sesion, "suspensiones-estudiante", Map.of(
                 "estudianteId", usuario.id(), "aplicadaPor", usuario.id(), "motivo", "Motivo de prueba",
                 "inicio", "2030-02-01T00:00:00Z", "fin", "2030-02-03T00:00:00Z"),
                 "motivo", "Motivo actualizado");
 
-        mvc.perform(autenticado(post("/api/gestion/reservas").content(json.writeValueAsString(datosReserva)), sesion))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.codigo").value("RESERVA_SOLAPADA"));
         mvc.perform(autenticado(delete(sala.ruta()), sesion))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.codigo").value("REFERENCIA_INVALIDA"));
 
-        for (var registro : List.of(suspension, incidencia, historial, reserva, politica, cierre, horario,
+        mvc.perform(autenticado(delete(incidencia.ruta()), sesion)).andExpect(status().isNoContent());
+        mvc.perform(autenticado(get(incidencia.ruta()), sesion)).andExpect(status().isNotFound());
+        jdbc.sql("delete from reservas where id = :id").param("id", reservaId).update();
+        for (var registro : List.of(suspension, politica, cierre, horario,
                 asignacion, equipo, sala, perfil, usuario)) {
             mvc.perform(autenticado(delete(registro.ruta()), sesion)).andExpect(status().isNoContent());
             mvc.perform(autenticado(get(registro.ruta()), sesion))
@@ -608,6 +598,114 @@ class AtariApplicationTests {
     }
 
     @Test
+    void aplicaRangosInclusivosEnUnaOVariasSalasYValidaReservas() throws Exception {
+        var ahora = Instant.parse("2030-01-30T12:00:00Z");
+        when(reloj.instant()).thenReturn(ahora);
+        var gestor = iniciarSesion("DEMO-G01", "clave-gestor-prueba");
+        var estudiante = iniciarSesion("DEMO-E01", "clave-estudiante-prueba");
+        var primera = salaParaReservas(gestor, "RANGO-A");
+        var segunda = salaParaReservas(gestor, "RANGO-B");
+        var politica = politicaParaReservas(gestor, ahora, Map.of());
+        var ruta = "/api/gestion/horarios-sala";
+        var inicio = LocalDate.parse("2030-01-31");
+        var fin = LocalDate.parse("2030-02-02");
+        var datos = Map.of("fechaInicio", inicio.toString(), "fechaFin", fin.toString(), "abre", "09:00", "cierra", "11:00");
+        try {
+            var individual = new HashMap<String, Object>(datos);
+            individual.put("salaId", primera);
+            var horario = crearGestion(ruta, individual, gestor);
+            assertThat(horario.get("fechaInicio").asText()).isEqualTo(inicio.toString());
+            assertThat(horario.get("fechaFin").asText()).isEqualTo(fin.toString());
+
+            var lote = new HashMap<String, Object>(datos);
+            lote.put("salaIds", List.of(primera, segunda));
+            lote.put("fechaFin", inicio.minusDays(1).toString());
+            mvc.perform(autenticado(post(ruta + "/lote").content(json.writeValueAsString(lote)), gestor))
+                    .andExpect(status().is(422));
+            lote.put("fechaFin", fin.toString());
+            var cuerpo = json.writeValueAsString(lote);
+            mvc.perform(autenticado(post(ruta + "/lote").content(cuerpo), gestor)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.creados").value(1)).andExpect(jsonPath("$.existentes").value(1));
+
+            for (var sala : List.of(primera, segunda)) {
+                var disponibilidad = "/api/salas/" + sala + "/disponibilidad";
+                for (var dia : List.of(inicio, inicio.plusDays(1), fin)) {
+                    assertThat(consultarFranjas(disponibilidad, dia, estudiante).franjas())
+                            .anyMatch(franja -> franja.estado() == LIBRE && franja.inicio().equals(horaBoliviana(dia, 9, 0)));
+                }
+                assertThat(consultarFranjas(disponibilidad, fin.plusDays(1), estudiante).franjas())
+                        .allMatch(franja -> franja.estado() == NO_HABILITADA);
+            }
+
+            individual.put("fechaFin", inicio.toString());
+            mvc.perform(autenticado(put(ruta + "/" + horario.get("id").asText())
+                            .content(json.writeValueAsString(individual)), gestor))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.fechaFin").value(inicio.toString()));
+            confirmarSala(estudiante, segunda, fin + "T09:00:00-04:00", fin + "T10:00:00-04:00");
+            mvc.perform(autenticado(post("/api/reservas").content(solicitudSala(primera,
+                            fin + "T09:00:00-04:00", fin + "T10:00:00-04:00")), estudiante))
+                    .andExpect(status().isConflict()).andExpect(jsonPath("$.codigo").value("SALA_NO_DISPONIBLE"));
+        } finally {
+            limpiarSalaDeReservas(primera);
+            limpiarSalaDeReservas(segunda);
+            limpiarPolitica(politica);
+        }
+    }
+
+    @Test
+    void aplicaUnCierreContinuoAVariasSalasSoloTrasAceptarTodasLasReservas() throws Exception {
+        var ahora = Instant.parse("2030-01-30T12:00:00Z");
+        when(reloj.instant()).thenReturn(ahora);
+        var gestor = iniciarSesion("DEMO-G01", "clave-gestor-prueba");
+        var estudiante = iniciarSesion("DEMO-E01", "clave-estudiante-prueba");
+        var otro = iniciarSesion("DEMO-E02", "clave-estudiante-alternativa");
+        var inicio = LocalDate.parse("2030-01-31");
+        var medio = inicio.plusDays(1);
+        var fin = inicio.plusDays(2);
+        var primera = salaParaReservas(gestor, "CIERRE-A", inicio, medio, fin);
+        var segunda = salaParaReservas(gestor, "CIERRE-B", inicio, medio, fin);
+        var politica = politicaParaReservas(gestor, ahora, Map.of());
+        var ruta = "/api/gestion/cierres-sala";
+        try {
+            var uno = confirmarSala(estudiante, primera, medio + "T10:00:00-04:00", medio + "T11:00:00-04:00");
+            var dos = confirmarSala(otro, segunda, medio + "T10:00:00-04:00", medio + "T11:00:00-04:00");
+            var datos = json.writeValueAsString(Map.of("salaIds", List.of(primera, segunda, primera),
+                    "inicio", inicio + "T12:00:00-04:00", "fin", fin + "T10:00:00-04:00", "motivo", "Mantenimiento"));
+
+            mvc.perform(autenticado(post(ruta + "/lote").content(datos), estudiante)).andExpect(status().isForbidden());
+            mvc.perform(autenticado(post(ruta + "/lote").content(datos), gestor))
+                    .andExpect(status().isConflict()).andExpect(jsonPath("$.reservasAfectadas.length()").value(2));
+            mvc.perform(autenticado(post(ruta + "/lote").param("reservasAceptadas", uno.get("id").asText())
+                            .content(datos), gestor)).andExpect(status().isConflict());
+            for (var sala : List.of(primera, segunda)) {
+                mvc.perform(autenticado(get(ruta).param("salaId", sala), gestor))
+                        .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+            }
+
+            mvc.perform(autenticado(post(ruta + "/lote").param("reservasAceptadas", uno.get("id").asText(), dos.get("id").asText())
+                            .content(datos), gestor)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.creados").value(2));
+            mvc.perform(autenticado(post(ruta + "/lote").content(datos), gestor)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.creados").value(0)).andExpect(jsonPath("$.existentes").value(2));
+
+            for (var sala : List.of(primera, segunda)) {
+                var disponibilidad = "/api/salas/" + sala + "/disponibilidad";
+                assertThat(consultarFranjas(disponibilidad, medio, estudiante).franjas())
+                        .allMatch(franja -> franja.estado() == NO_HABILITADA);
+                assertThat(consultarFranjas(disponibilidad, fin, estudiante).franjas())
+                        .anyMatch(franja -> franja.estado() == LIBRE && franja.inicio().equals(horaBoliviana(fin, 10, 0)));
+                assertThat(contarReservas(sala)).isEqualTo(1);
+            }
+        } finally {
+            for (var sala : List.of(primera, segunda)) {
+                jdbc.sql("delete from cierres_sala where sala_id = :id").param("id", UUID.fromString(sala)).update();
+                limpiarSalaDeReservas(sala);
+            }
+            limpiarPolitica(politica);
+        }
+    }
+
+    @Test
     void disponibilidadPorBloquesUsaHoraBolivianaYActualizaLosEstados() throws Exception {
         when(reloj.instant()).thenReturn(Instant.parse("2030-01-02T13:05:00Z"));
         var gestor = iniciarSesion("DEMO-G01", "clave-gestor-prueba");
@@ -737,15 +835,17 @@ class AtariApplicationTests {
             var ruta = "/api/reservas/" + reservaId + "/constancia";
             var fila = jdbc.sql("""
                     select reserva.id, reserva.codigo_constancia, reserva.sala_id, sala.nombre,
-                        reserva.inicio, reserva.fin, reserva.estado
+                        reserva.inicio, reserva.fin, reserva.estado, politica.plazo_cancelacion_min, politica.plazo_modificacion_min
                     from reservas reserva join salas sala on sala.id = reserva.sala_id
+                    join politicas_reserva politica on politica.id = reserva.politica_reserva_id
                     where reserva.id = :id
                     """).param("id", reservaId).query((rs, numero) -> new ConstanciaReservaResponse(
                     rs.getObject("id", UUID.class), rs.getObject("codigo_constancia", UUID.class),
                     rs.getObject("sala_id", UUID.class), rs.getString("nombre"),
                     rs.getObject("inicio", OffsetDateTime.class).toInstant(),
                     rs.getObject("fin", OffsetDateTime.class).toInstant(),
-                    EstadoReserva.valueOf(rs.getString("estado")))).single();
+                    EstadoReserva.valueOf(rs.getString("estado")), rs.getObject("plazo_cancelacion_min", Integer.class),
+                    rs.getObject("plazo_modificacion_min", Integer.class))).single();
             assertThat(fila.codigoConstancia().toString()).isEqualTo(confirmada.get("codigoConstancia").asText());
             assertThat(fila.estado()).isEqualTo(EstadoReserva.confirmada);
 
@@ -784,6 +884,273 @@ class AtariApplicationTests {
             }
         } finally {
             limpiarSalaDeReservas(sala);
+            limpiarPolitica(politica);
+        }
+    }
+
+    @Test
+    void cancelaEnElLimiteLiberaLaFranjaYRegistraUnSoloEvento() throws Exception {
+        var fecha = LocalDate.parse("2030-02-11");
+        var ahora = horaBoliviana(fecha, 8, 0);
+        when(reloj.instant()).thenReturn(ahora);
+        var gestor = iniciarSesion("DEMO-G01", "clave-gestor-prueba");
+        var estudiante = iniciarSesion("DEMO-E01", "clave-estudiante-prueba");
+        var otro = iniciarSesion("DEMO-E02", "clave-estudiante-alternativa");
+        var sala = salaParaReservas(gestor, "HU09-CANCELAR", fecha);
+        var politica = politicaParaReservas(gestor, ahora, Map.of("plazoCancelacionMin", 30));
+        try {
+            var vencida = confirmarSala(estudiante, sala, fecha + "T10:00:00-04:00", fecha + "T11:00:00-04:00");
+            var reserva = confirmarSala(estudiante, sala, fecha + "T12:00:00-04:00", fecha + "T13:00:00-04:00");
+            var id = reserva.get("id").asText();
+            var ruta = "/api/reservas/" + id + "/cancelacion";
+            mvc.perform(post(ruta)).andExpect(status().isUnauthorized());
+            mvc.perform(autenticado(post(ruta), otro)).andExpect(status().isNotFound());
+            var limite = horaBoliviana(fecha, 11, 30);
+            when(reloj.instant()).thenReturn(limite);
+            mvc.perform(autenticado(post("/api/reservas/" + vencida.get("id").asText() + "/cancelacion"), estudiante))
+                    .andExpect(status().is(422)).andExpect(jsonPath("$.codigo").value("PLAZO_CANCELACION_VENCIDO"));
+            mvc.perform(autenticado(post(ruta), estudiante)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.canceladaEn").value(limite.toString()));
+            mvc.perform(autenticado(post(ruta), estudiante)).andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.codigo").value("RESERVA_CANCELADA"));
+            mvc.perform(autenticado(patch("/api/reservas/" + id).content(solicitudSala(sala,
+                            fecha + "T14:00:00-04:00", fecha + "T15:00:00-04:00")), estudiante))
+                    .andExpect(status().isConflict()).andExpect(jsonPath("$.codigo").value("RESERVA_CANCELADA"));
+            mvc.perform(autenticado(get("/api/reservas/" + id + "/constancia"), estudiante))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.estado").value("cancelada"))
+                    .andExpect(jsonPath("$.codigoConstancia").value(reserva.get("codigoConstancia").asText()));
+            confirmarSala(otro, sala, fecha + "T12:00:00-04:00", fecha + "T13:00:00-04:00");
+            assertThat(jdbc.sql("""
+                    select accion::text || ':' || (antes->>'estado') || ':' || (despues->>'estado')
+                    from historial_reserva where reserva_id = :id and actor_id = :actor
+                    """).param("id", UUID.fromString(id)).param("actor", UUID.fromString(estudiante.id())).query(String.class).list())
+                    .containsExactly("cancelacion:confirmada:cancelada");
+        } finally {
+            limpiarSalaDeReservas(sala);
+            limpiarPolitica(politica);
+        }
+    }
+
+    @Test
+    void ampliaUnaReservaSinDuplicarlaYUsaLasDosVersionesDePolitica() throws Exception {
+        var fecha = LocalDate.parse("2030-02-12");
+        var ahora = horaBoliviana(fecha, 7, 0);
+        when(reloj.instant()).thenReturn(ahora);
+        var gestor = iniciarSesion("DEMO-G01", "clave-gestor-prueba");
+        var estudiante = iniciarSesion("DEMO-E01", "clave-estudiante-prueba");
+        var otro = iniciarSesion("DEMO-E02", "clave-estudiante-alternativa");
+        var sala = salaParaReservas(gestor, "HU09-MODIFICAR", fecha);
+        var anterior = politicaParaReservas(gestor, ahora, Map.of("plazoModificacionMin", 30));
+        var vigente = politicaParaReservas(gestor, ahora.plusSeconds(1), Map.of("duracionMaxMin", 120,
+                "maxReservasSimultaneas", 1, "maxReservasPorPeriodo", 1, "periodo", "dia", "plazoModificacionMin", 240));
+        try {
+            var reserva = confirmarSala(estudiante, sala, fecha + "T10:00:00-04:00", fecha + "T11:00:00-04:00");
+            confirmarSala(otro, sala, fecha + "T12:00:00-04:00", fecha + "T13:00:00-04:00");
+            when(reloj.instant()).thenReturn(horaBoliviana(fecha, 8, 0));
+            var id = reserva.get("id").asText();
+            var ruta = "/api/reservas/" + id;
+            var extension = solicitudSala(sala, fecha + "T10:00:00-04:00", fecha + "T12:00:00-04:00");
+            mvc.perform(patch(ruta)).andExpect(status().isUnauthorized());
+            mvc.perform(autenticado(patch(ruta).content(extension), otro)).andExpect(status().isNotFound());
+            mvc.perform(autenticado(get(ruta + "/disponibilidad").param("salaId", sala).param("fecha", fecha.toString()), otro))
+                    .andExpect(status().isNotFound());
+            var disponibilidad = mvc.perform(autenticado(get(ruta + "/disponibilidad").param("salaId", sala)
+                            .param("fecha", fecha.toString()), estudiante)).andExpect(status().isOk())
+                    .andReturn().getResponse().getContentAsString();
+            assertThat(json.readValue(disponibilidad, DisponibilidadSalaResponse.class).franjas())
+                    .anyMatch(franja -> franja.estado() == LIBRE && franja.inicio().equals(horaBoliviana(fecha, 10, 0)));
+            mvc.perform(autenticado(patch(ruta).content(solicitudSala(sala,
+                            fecha + "T11:00:00-04:00", fecha + "T13:00:00-04:00")), estudiante))
+                    .andExpect(status().isConflict()).andExpect(jsonPath("$.codigo").value("RESERVA_SOLAPADA"));
+            mvc.perform(autenticado(patch(ruta).content(solicitudSala(sala,
+                            fecha + "T14:00:00-04:00", fecha + "T17:00:00-04:00")), estudiante))
+                    .andExpect(status().is(422)).andExpect(jsonPath("$.codigo").value("DURACION_MAXIMA_EXCEDIDA"));
+            doAnswer(invocacion -> {
+                invocacion.callRealMethod();
+                throw new DataIntegrityViolationException("Fallo simulado al registrar el cambio");
+            }).doCallRealMethod().when(historialPersistido).crear(any());
+            mvc.perform(autenticado(patch(ruta).content(extension), estudiante)).andExpect(status().isConflict());
+            mvc.perform(autenticado(get(ruta + "/constancia"), estudiante)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.fin").value(horaBoliviana(fecha, 11, 0).toString()));
+            mvc.perform(autenticado(patch(ruta).content(extension), estudiante)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.id").value(id)).andExpect(jsonPath("$.politicaReservaId").value(vigente));
+            when(reloj.instant()).thenReturn(horaBoliviana(fecha, 9, 0));
+            mvc.perform(autenticado(patch(ruta).content(solicitudSala(sala,
+                            fecha + "T15:00:00-04:00", fecha + "T16:00:00-04:00")), estudiante))
+                    .andExpect(status().is(422)).andExpect(jsonPath("$.codigo").value("PLAZO_MODIFICACION_VENCIDO"));
+            mvc.perform(autenticado(get(ruta + "/constancia"), estudiante)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.fin").value(horaBoliviana(fecha, 12, 0).toString()))
+                    .andExpect(jsonPath("$.codigoConstancia").value(reserva.get("codigoConstancia").asText()));
+            assertThat(contarReservas(sala)).isEqualTo(2);
+            assertThat(jdbc.sql("""
+                    select (antes->>'politicaReservaId') || ':' || (despues->>'politicaReservaId')
+                    from historial_reserva where reserva_id = :id and accion = 'modificacion' and actor_id = :actor
+                    """).param("id", UUID.fromString(id)).param("actor", UUID.fromString(estudiante.id())).query(String.class).list())
+                    .containsExactly(anterior + ":" + vigente);
+        } finally {
+            limpiarSalaDeReservas(sala);
+            limpiarPolitica(vigente);
+            limpiarPolitica(anterior);
+        }
+    }
+
+    @Test
+    void gestorFiltraEIntervieneConMotivoActorDeSesionYBitacora() throws Exception {
+        var fecha = LocalDate.parse("2030-02-13");
+        var siguiente = fecha.plusDays(1);
+        var ahora = horaBoliviana(fecha, 8, 0);
+        when(reloj.instant()).thenReturn(ahora);
+        var gestor = iniciarSesion("DEMO-G01", "clave-gestor-prueba");
+        var estudiante = iniciarSesion("DEMO-E01", "clave-estudiante-prueba");
+        var otro = iniciarSesion("DEMO-E02", "clave-estudiante-alternativa");
+        var sala = salaParaReservas(gestor, "HU10-ORIGEN", fecha);
+        var destino = salaParaReservas(gestor, "HU10-DESTINO", siguiente);
+        var politica = politicaParaReservas(gestor, ahora, Map.of("plazoModificacionMin", 240, "plazoCancelacionMin", 240));
+        var ruta = "/api/gestion/reservas";
+        try {
+            var reserva = confirmarSala(estudiante, sala, fecha + "T10:00:00-04:00", fecha + "T11:00:00-04:00");
+            confirmarSala(otro, destino, siguiente + "T10:00:00-04:00", siguiente + "T11:00:00-04:00");
+            var detalle = ruta + "/" + reserva.get("id").asText();
+            var bitacora = detalle + "/historial";
+            var cancelacion = detalle + "/cancelacion";
+            var nuevo = new HashMap<>(Map.of("salaId", destino, "inicio", siguiente + "T10:30:00-04:00",
+                    "fin", siguiente + "T11:30:00-04:00"));
+
+            mvc.perform(get(ruta)).andExpect(status().isUnauthorized());
+            mvc.perform(autenticado(get(ruta), estudiante)).andExpect(status().isForbidden());
+            mvc.perform(autenticado(get(detalle), estudiante)).andExpect(status().isForbidden());
+            mvc.perform(autenticado(get(bitacora), estudiante)).andExpect(status().isForbidden());
+            mvc.perform(autenticado(get(ruta), gestor)).andExpect(status().isOk());
+            mvc.perform(autenticado(get(ruta).param("salaId", sala).param("fecha", fecha.toString())
+                            .param("estado", "confirmada"), gestor)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.length()").value(1)).andExpect(jsonPath("$[0].codigoEstudiante").value("DEMO-E01"));
+            mvc.perform(autenticado(get(ruta).param("salaId", sala).param("fecha", siguiente.toString()), gestor))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+            mvc.perform(autenticado(patch(detalle).content(json.writeValueAsString(nuevo)), gestor)).andExpect(status().isBadRequest());
+            mvc.perform(autenticado(post(cancelacion).content("{\"motivo\":\"   \"}"), gestor)).andExpect(status().isBadRequest());
+            nuevo.put("motivo", "Corrección por mantenimiento");
+            mvc.perform(autenticado(patch(detalle).content(json.writeValueAsString(nuevo)), estudiante)).andExpect(status().isForbidden());
+            mvc.perform(autenticado(post(cancelacion).content("{\"motivo\":\"Prueba\"}"), estudiante)).andExpect(status().isForbidden());
+            mvc.perform(autenticado(patch(detalle).content(json.writeValueAsString(nuevo)), gestor)).andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.codigo").value("RESERVA_SOLAPADA"));
+            mvc.perform(autenticado(get(bitacora), gestor)).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+
+            nuevo.put("inicio", siguiente + "T11:00:00-04:00");
+            nuevo.put("fin", siguiente + "T12:00:00-04:00");
+            var cierre = crearGestion("/api/gestion/cierres-sala", Map.of("salaId", destino,
+                    "inicio", nuevo.get("inicio"), "fin", nuevo.get("fin"), "motivo", "Mantenimiento"), gestor);
+            mvc.perform(autenticado(patch(detalle).content(json.writeValueAsString(nuevo)), gestor))
+                    .andExpect(status().isConflict()).andExpect(jsonPath("$.codigo").value("SALA_NO_DISPONIBLE"));
+            mvc.perform(autenticado(delete("/api/gestion/cierres-sala/" + cierre.get("id").asText()), gestor))
+                    .andExpect(status().isNoContent());
+            doAnswer(invocacion -> {
+                invocacion.callRealMethod();
+                throw new DataIntegrityViolationException("Fallo simulado al registrar la intervención");
+            }).doCallRealMethod().when(historialPersistido).crear(any());
+            mvc.perform(autenticado(patch(detalle).content(json.writeValueAsString(nuevo)), gestor)).andExpect(status().isConflict());
+            mvc.perform(autenticado(get(detalle), gestor)).andExpect(status().isOk()).andExpect(jsonPath("$.salaId").value(sala));
+            mvc.perform(autenticado(get(bitacora), gestor)).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+
+            nuevo.put("actorId", otro.id());
+            mvc.perform(autenticado(patch(detalle).content(json.writeValueAsString(nuevo)), gestor)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.codigoConstancia").value(reserva.get("codigoConstancia").asText()));
+            var historial = mvc.perform(autenticado(get(bitacora), gestor)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.length()").value(1)).andExpect(jsonPath("$[0].accion").value("modificacion"))
+                    .andExpect(jsonPath("$[0].actorId").value(gestor.id())).andExpect(jsonPath("$[0].codigoActor").value("DEMO-G01"))
+                    .andExpect(jsonPath("$[0].fecha").isNotEmpty()).andExpect(jsonPath("$[0].motivo").value("Corrección por mantenimiento"))
+                    .andExpect(jsonPath("$[0].antes.salaId").value(sala)).andExpect(jsonPath("$[0].despues.salaId").value(destino))
+                    .andReturn().getResponse().getContentAsString();
+            var evento = "/api/gestion/historial-reserva/" + json.readTree(historial).get(0).get("id").asText();
+            mvc.perform(autenticado(delete(evento), gestor)).andExpect(status().isMethodNotAllowed());
+            mvc.perform(autenticado(put(detalle).content(json.writeValueAsString(nuevo)), gestor)).andExpect(status().isMethodNotAllowed());
+            mvc.perform(autenticado(delete(detalle), gestor)).andExpect(status().isMethodNotAllowed());
+
+            mvc.perform(autenticado(post(cancelacion).content("{\"motivo\":\"  Solicitud del estudiante  \"}"), gestor))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.estado").value("cancelada"));
+            mvc.perform(autenticado(get(ruta).param("salaId", destino).param("fecha", siguiente.toString())
+                            .param("estado", "cancelada"), gestor)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.length()").value(1)).andExpect(jsonPath("$[0].canceladaEn").value(ahora.toString()));
+            mvc.perform(autenticado(get(bitacora), gestor)).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2))
+                    .andExpect(jsonPath("$[0].motivo").value("Solicitud del estudiante"))
+                    .andExpect(jsonPath("$[0].antes.estado").value("confirmada")).andExpect(jsonPath("$[0].despues.estado").value("cancelada"));
+            assertThat(contarReservas(sala)).isZero();
+            assertThat(contarReservas(destino)).isEqualTo(1);
+        } finally {
+            jdbc.sql("delete from cierres_sala where sala_id = :id").param("id", UUID.fromString(destino)).update();
+            limpiarSalaDeReservas(sala);
+            limpiarSalaDeReservas(destino);
+            limpiarPolitica(politica);
+        }
+    }
+
+    @Test
+    void reporteCuadraPorSalaYEstadoConLimitesInclusivosEnBolivia() throws Exception {
+        var desde = LocalDate.parse("2030-02-14");
+        var hasta = desde.plusDays(1);
+        var fuera = hasta.plusDays(1);
+        var ahora = horaBoliviana(desde.minusDays(2), 8, 0);
+        when(reloj.instant()).thenReturn(ahora);
+        var gestor = iniciarSesion("DEMO-G01", "clave-gestor-prueba");
+        var estudiante = iniciarSesion("DEMO-E01", "clave-estudiante-prueba");
+        var otro = iniciarSesion("DEMO-E02", "clave-estudiante-alternativa");
+        var primera = salaParaReservas(gestor, "HU11-A", desde, hasta);
+        var segunda = salaParaReservas(gestor, "HU11-B", desde.minusDays(1), desde);
+        var politica = politicaParaReservas(gestor, ahora, Map.of());
+        var ruta = "/api/gestion/reportes/reservas";
+        try {
+            var horarios = "/api/gestion/horarios-sala";
+            crearGestion(horarios, Map.of("salaId", primera, "fechaInicio", desde.toString(), "fechaFin", desde.toString(),
+                    "abre", "00:00", "cierra", "02:00"), gestor);
+            crearGestion(horarios, Map.of("salaId", segunda, "fechaInicio", hasta.toString(), "fechaFin", hasta.toString(),
+                    "abre", "22:00", "cierra", "23:59"), gestor);
+            crearGestion(horarios, Map.of("salaId", segunda, "fechaInicio", fuera.toString(), "fechaFin", fuera.toString(),
+                    "abre", "00:00", "cierra", "02:00"), gestor);
+            confirmarSala(estudiante, primera, desde + "T00:00:00-04:00", desde + "T01:00:00-04:00");
+            var cancelada = confirmarSala(estudiante, primera, desde + "T09:00:00-04:00", desde + "T10:00:00-04:00");
+            var movida = confirmarSala(otro, segunda, desde + "T10:00:00-04:00", desde + "T11:00:00-04:00");
+            confirmarSala(otro, segunda, hasta + "T23:00:00-04:00", hasta + "T23:45:00-04:00");
+            confirmarSala(otro, segunda, fuera + "T00:00:00-04:00", fuera + "T01:00:00-04:00");
+            confirmarSala(otro, segunda, desde.minusDays(1) + "T10:00:00-04:00", desde.minusDays(1) + "T11:00:00-04:00");
+
+            mvc.perform(get(ruta).param("desde", desde.toString()).param("hasta", hasta.toString()))
+                    .andExpect(status().isUnauthorized());
+            mvc.perform(autenticado(get(ruta).param("desde", desde.toString()).param("hasta", hasta.toString()), estudiante))
+                    .andExpect(status().isForbidden());
+            mvc.perform(autenticado(get(ruta).param("desde", desde.toString()).param("hasta", hasta.toString()), gestor))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(4))
+                    .andExpect(jsonPath("$.confirmadas").value(4)).andExpect(jsonPath("$.canceladas").value(0));
+
+            mvc.perform(autenticado(post("/api/reservas/" + cancelada.get("id").asText() + "/cancelacion"), estudiante))
+                    .andExpect(status().isOk());
+            mvc.perform(autenticado(patch("/api/gestion/reservas/" + movida.get("id").asText())
+                    .content(json.writeValueAsString(Map.of("salaId", primera, "inicio", hasta + "T12:00:00-04:00",
+                            "fin", hasta + "T13:00:00-04:00", "motivo", "Cambio de sala"))), gestor))
+                    .andExpect(status().isOk());
+
+            mvc.perform(autenticado(get(ruta).param("desde", desde.toString()).param("hasta", hasta.toString()), gestor))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(4))
+                    .andExpect(jsonPath("$.confirmadas").value(3)).andExpect(jsonPath("$.canceladas").value(1))
+                    .andExpect(jsonPath("$.porSala[0].salaId").value(primera))
+                    .andExpect(jsonPath("$.porSala[0].total").value(3))
+                    .andExpect(jsonPath("$.porSala[1].salaId").value(segunda))
+                    .andExpect(jsonPath("$.porSala[1].total").value(1));
+            mvc.perform(autenticado(get(ruta).param("desde", desde.toString()).param("hasta", desde.toString())
+                            .param("salaId", primera), gestor)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.salaId").value(primera)).andExpect(jsonPath("$.porSala.length()").value(1))
+                    .andExpect(jsonPath("$.confirmadas").value(1)).andExpect(jsonPath("$.canceladas").value(1));
+            mvc.perform(autenticado(get(ruta).param("desde", hasta.toString()).param("hasta", hasta.toString())
+                            .param("salaId", segunda), gestor)).andExpect(status().isOk()).andExpect(jsonPath("$.total").value(1));
+            mvc.perform(autenticado(get(ruta).param("desde", fuera.plusDays(1).toString()).param("hasta", fuera.plusDays(1).toString()), gestor))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(0)).andExpect(jsonPath("$.confirmadas").value(0))
+                    .andExpect(jsonPath("$.canceladas").value(0)).andExpect(jsonPath("$.porSala").isEmpty());
+            mvc.perform(autenticado(get(ruta).param("desde", hasta.toString()).param("hasta", desde.toString()), gestor))
+                    .andExpect(status().is(422)).andExpect(jsonPath("$.codigo").value("PERIODO_INVALIDO"));
+            mvc.perform(autenticado(get(ruta).param("desde", desde.toString()), gestor)).andExpect(status().isBadRequest());
+            mvc.perform(autenticado(get(ruta).param("desde", desde.toString()).param("hasta", hasta.toString())
+                            .param("salaId", UUID.randomUUID().toString()), gestor)).andExpect(status().isNotFound());
+        } finally {
+            limpiarSalaDeReservas(primera);
+            limpiarSalaDeReservas(segunda);
             limpiarPolitica(politica);
         }
     }
@@ -840,7 +1207,7 @@ class AtariApplicationTests {
         doThrow(new DataAccessResourceFailureException("secreto-ficticio-conexion-HU07"))
                 .when(incidenciasPersistidas).crear(any(IncidenciaTecnica.class));
         doThrow(new DataAccessResourceFailureException("secreto-ficticio-solicitud-HU07"))
-                .when(reservasPersistidas).buscarConfirmadasSolapadas(any(), any(), any());
+                .when(reservasPersistidas).buscarConfirmadasSolapadas(any(), any(), any(), any());
         var gestor = iniciarSesion("DEMO-G01", "clave-gestor-prueba");
         var fecha = LocalDate.now(ZoneId.of("America/La_Paz")).plusDays(1);
         var sala = salaParaReservas(gestor, "HU07-LOG", fecha);
@@ -1123,6 +1490,8 @@ class AtariApplicationTests {
 
     private void limpiarSalaDeReservas(String salaId) {
         var id = UUID.fromString(salaId);
+        jdbc.sql("delete from historial_reserva where reserva_id in (select id from reservas where sala_id = :id)")
+                .param("id", id).update();
         jdbc.sql("delete from reservas where sala_id = :id").param("id", id).update();
         jdbc.sql("delete from horarios_sala where sala_id = :id").param("id", id).update();
         jdbc.sql("delete from salas where id = :id").param("id", id).update();

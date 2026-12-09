@@ -7,7 +7,7 @@ const cuentas = [
 ]
 const politicaDemo = {
   duracionMaxMin: 240, anticipacionMaximaMin: 4320, maxReservasPorPeriodo: 1, periodo: 'dia',
-  anticipacionMinimaMin: null, maxReservasSimultaneas: null, plazoCancelacionMin: null, plazoModificacionMin: null,
+  anticipacionMinimaMin: null, maxReservasSimultaneas: null, plazoCancelacionMin: 30, plazoModificacionMin: 30,
 }
 const calendarioBolivia = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/La_Paz' })
 const enBolivia = (fecha, hora) => `${fecha}T${hora}:00-04:00`
@@ -104,7 +104,7 @@ async function prepararDemo() {
     })
   }
 
-  if (!reservasDeEjemplo.some(reserva => reserva.estado === 'confirmada')
+  if (!reservasDeEjemplo.some(reserva => reserva.estado === 'confirmada' && Date.parse(reserva.inicio) > ahora)
     && await estaLibre(constancias, salaB.id, fechaElegida, '10:00', '11:00')) {
     await constancias('/api/reservas', {
       salaId: salaB.id, inicio: enBolivia(fechaElegida, '10:00'), fin: enBolivia(fechaElegida, '11:00'),
@@ -113,7 +113,7 @@ async function prepararDemo() {
 
   const fechaVisible = fechaElegida.split('-').reverse().join('/')
   console.log(`Demo preparada para el ${fechaVisible}. ${salaA.nombre} desde las 09:00 durante 1 a 4 h.`)
-  console.log('Usa DEMO-E01 y DEMO-E02 para probar el conflicto. DEMO-G01 abre el panel y DEMO-E03 puede consultar constancias.')
+  console.log('Usa DEMO-E01 y DEMO-E02 para probar el conflicto. DEMO-G01 abre el panel y DEMO-E03 puede modificar o cancelar desde Mis reservas.')
 }
 
 prepararDemo().catch(error => {

@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { api, ejecutar, ErrorApi, mensaje } from './api'
-import type { Franja, ReservaConfirmada, Sala } from './api'
+import type { Constancia, Franja, ReservaConfirmada, Sala } from './api'
 import { ConstanciaReserva } from './ConstanciaReserva'
 import { ErrorConsulta, EstadoFranja, fechaNumerica, horaBolivia, hoyBolivia, rangoHoras } from './ui'
 
@@ -50,12 +50,15 @@ function duracionVisible(inicio: string, fin: string) {
 }
 
 export function DisponibilidadEstudiante({
-  sala, fecha, puedeReservar, actualizarFicha, confirmando, cambiarConfirmando, revocarHabilitacion,
+  sala, fecha, puedeReservar, actualizarFicha, confirmando, cambiarConfirmando, revocarHabilitacion, modificacion,
 }: {
-  sala: Sala; fecha: string; puedeReservar: boolean; actualizarFicha: () => void
+  sala: Sala; fecha: string; puedeReservar: boolean; actualizarFicha?: () => void
   confirmando: boolean; cambiarConfirmando: (valor: boolean) => void; revocarHabilitacion: () => void
+  modificacion?: { original: Constancia; guardado: () => void }
 }) {
+  const id = useId()
   const salaId = sala.id
+  const reservaId = modificacion?.original.id
   const [franjas, setFranjas] = useState<Franja[] | null>(null)
   const [duracionMaximaMin, setDuracionMaximaMin] = useState<number | null>(null)
   const [error, setError] = useState('')
@@ -66,12 +69,16 @@ export function DisponibilidadEstudiante({
   const fechaValida = fecha !== '' && fecha >= hoyBolivia()
   const franjaElegida = seleccion && franjas?.find(franja => esMismaFranjaLibre(franja, seleccion.primera))
   const finales = franjas && franjaElegida ? finalesDisponibles(franjas, franjaElegida, duracionMaximaMin) : []
+  const sinCambios = modificacion?.original.salaId === salaId && !!seleccion
+    && Date.parse(modificacion.original.inicio) === Date.parse(seleccion.primera.inicio)
+    && Date.parse(modificacion.original.fin) === Date.parse(seleccion.fin)
 
   useEffect(() => {
     if (!fechaValida) return
     const controlador = new AbortController()
-    const parametros = new URLSearchParams({ fecha, porBloques: 'true' })
-    void api<{ franjas: Franja[]; duracionMaximaMin: number | null }>(`/api/salas/${salaId}/disponibilidad?${parametros}`, {
+    const ruta = reservaId ? `/api/reservas/${reservaId}/disponibilidad` : `/api/salas/${salaId}/disponibilidad`
+    const parametros = new URLSearchParams(reservaId ? { fecha, salaId } : { fecha, porBloques: 'true' })
+    void api<{ franjas: Franja[]; duracionMaximaMin: number | null }>(`${ruta}?${parametros}`, {
       signal: controlador.signal,
     }).then(datos => {
       if (controlador.signal.aborted) return
@@ -87,7 +94,7 @@ export function DisponibilidadEstudiante({
       if (!controlador.signal.aborted) setError(mensaje(error))
     })
     return () => controlador.abort()
-  }, [salaId, fecha, fechaValida, revision])
+  }, [salaId, fecha, fechaValida, revision, reservaId])
 
   useEffect(() => {
     if (resultado) aviso.current?.focus()
@@ -100,14 +107,19 @@ export function DisponibilidadEstudiante({
   }
 
   async function confirmar() {
-    if (!franjaElegida || !seleccion || !puedeReservar || confirmando) return
+    if (!franjaElegida || !seleccion || !puedeReservar || confirmando || sinCambios) return
     cambiarConfirmando(true)
     setResultado(null)
     try {
       const { inicio } = franjaElegida
       const reserva = await ejecutar<ReservaConfirmada>({
-        metodo: 'POST', ruta: '/api/reservas', datos: { salaId, inicio, fin: seleccion.fin },
+        metodo: reservaId ? 'PATCH' : 'POST', ruta: reservaId ? `/api/reservas/${reservaId}` : '/api/reservas',
+        datos: { salaId, inicio, fin: seleccion.fin },
       })
+      if (modificacion) {
+        modificacion.guardado()
+        return
+      }
       setResultado({ reserva })
       setSeleccion(null)
       actualizar()
@@ -129,7 +141,7 @@ export function DisponibilidadEstudiante({
         const problema = error instanceof ErrorApi ? error.problema : undefined
         const guardadoFallido = problema?.codigo === 'GUARDADO_RESERVA_FALLIDO'
         setResultado({
-          error: guardadoFallido
+          error: reservaId ? 'No se pudo comprobar si la reserva se modificó.' : guardadoFallido
             ? 'No se pudo completar la confirmación de la reserva.'
             : 'No se pudo comprobar si la reserva se guardó.',
           tecnico: true,
@@ -144,14 +156,14 @@ export function DisponibilidadEstudiante({
   }
 
   return (
-    <section className="disponibilidad-estudiante" aria-labelledby="titulo-disponibilidad">
+    <section className="disponibilidad-estudiante" aria-labelledby={`${id}-titulo`}>
       <div className="fila titulo-seccion">
         <div>
-          <h3 id="titulo-disponibilidad">Horarios</h3>
+          <h3 id={`${id}-titulo`}>Horarios</h3>
           <span className="nota">Inicio · Hora de Bolivia</span>
         </div>
         <button type="button" className="secundario" disabled={confirmando || (fechaValida && !franjas && !error)}
-          onClick={() => { actualizar(); actualizarFicha() }}>Actualizar</button>
+          onClick={() => { actualizar(); actualizarFicha?.() }}>Actualizar</button>
       </div>
       {!fechaValida && <p role={fecha ? 'alert' : 'status'}>
         {fecha ? 'Selecciona hoy o una fecha posterior.' : 'Selecciona una fecha para consultar los horarios.'}
@@ -213,8 +225,8 @@ export function DisponibilidadEstudiante({
                 <p className="nota">{fechaNumerica(fecha)} · {rangoHoras({ inicio: franjaElegida.inicio, fin: seleccion.fin }, fecha)}</p>
               </div>
               {finales.length > 1 && (
-                <label htmlFor="duracion-reserva">Duración
-                  <select id="duracion-reserva" value={seleccion.fin} disabled={confirmando}
+                <label>Duración
+                  <select value={seleccion.fin} disabled={confirmando}
                     onChange={evento => {
                       setSeleccion({ primera: franjaElegida, fin: evento.target.value })
                       setResultado(null)
@@ -225,8 +237,10 @@ export function DisponibilidadEstudiante({
                   </select>
                 </label>
               )}
-              <button type="button" disabled={confirmando} onClick={() => void confirmar()}>
-                {confirmando ? 'Confirmando…' : 'Confirmar reserva'}
+              {sinCambios && <p className="nota">Ese es el horario actual. Elige otro para guardar el cambio.</p>}
+              <button type="button" disabled={confirmando || sinCambios} onClick={() => void confirmar()}>
+                {reservaId ? (confirmando ? 'Guardando…' : 'Guardar cambios')
+                  : (confirmando ? 'Confirmando…' : 'Confirmar reserva')}
               </button>
             </section>
           )}
