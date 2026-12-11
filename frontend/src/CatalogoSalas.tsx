@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { Sala } from './api'
 import { DisponibilidadEstudiante } from './DisponibilidadEstudiante'
 import { MapaSalas } from './MapaSalas'
+import { ReporteSala } from './ReporteSala'
 import { SelectorFecha } from './SelectorFecha'
 import { capacidadSala, ErrorConsulta, hoyBolivia, textoEquipamiento } from './ui'
 import { useSalas } from './useSalas'
@@ -116,6 +117,7 @@ export function CatalogoSalas({ puedeReservar, oculto, confirmando, cambiarConfi
           {errorFicha && <ErrorConsulta error={errorFicha} reintentar={reintentar} />}
           {!fichaActual && !errorFicha && <p className="nota" role="status">Consultando equipamiento…</p>}
           {fichaActual && <p className="meta-sala">{textoEquipamiento(fichaActual)} · {fichaActual.codigo}</p>}
+          <ReporteSala key={salaActual.id} salaId={salaActual.id} ocupado={confirmando} cambiarOcupado={cambiarConfirmando} />
           <div className="fecha-ficha">
             <SelectorFecha valor={fecha} minimo={hoy} cambiar={setFecha} deshabilitado={confirmando} />
           </div>

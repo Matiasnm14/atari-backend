@@ -62,7 +62,7 @@ export function PanelReservasGestion({ salas, ocupado, cambiarOcupado }: {
           <div><label htmlFor="filtro-estado-reserva">Estado</label>
             <select name="estado" id="filtro-estado-reserva">
               <option value="">Todos los estados</option>
-              <option value="confirmada">Confirmadas</option>
+              <option value="confirmada">Confirmadas y finalizadas</option>
               <option value="cancelada">Canceladas</option>
             </select>
           </div>
@@ -77,7 +77,7 @@ export function PanelReservasGestion({ salas, ocupado, cambiarOcupado }: {
           <div className="resumen-reserva">
             <h3>{reserva.salaNombre}</h3>
             <p className="nota"><FranjaReserva reserva={reserva} /> · {reserva.codigoEstudiante}</p>
-            <EstadoReserva estado={reserva.estado} />
+            <EstadoReserva estado={reserva.estado} fin={reserva.fin} />
           </div>
           <button type="button" className="secundario" onClick={() => setSeleccion(reserva.id)}>Ver detalle</button>
         </li>)}
@@ -162,7 +162,7 @@ function DetalleReserva({ id, salas, ocupado, cambiarOcupado, volver, recargarLi
         <div><dt>Sala</dt><dd>{reserva.salaNombre}</dd></div>
         <div><dt>Fecha y horario</dt><dd><FranjaReserva reserva={reserva} /></dd></div>
         <div><dt>Estudiante</dt><dd>{reserva.codigoEstudiante}</dd></div>
-        <div><dt>Estado</dt><dd><EstadoReserva estado={reserva.estado} /></dd></div>
+        <div><dt>Estado</dt><dd><EstadoReserva estado={reserva.estado} fin={reserva.fin} /></dd></div>
         {reserva.canceladaEn && <div><dt>Cancelada el</dt><dd>{fechaHoraBolivia(reserva.canceladaEn)}</dd></div>}
         <div className="codigo-constancia"><dt>Código de constancia</dt><dd><code>{reserva.codigoConstancia}</code></dd></div>
       </dl>

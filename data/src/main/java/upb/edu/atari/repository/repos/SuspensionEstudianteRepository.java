@@ -6,6 +6,7 @@ import org.springframework.stereotype.Repository;
 
 import upb.edu.atari.repository.entity.SuspensionEstudiante;
 
+import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -26,7 +27,13 @@ public class SuspensionEstudianteRepository {
         return Optional.ofNullable(entityManager.find(SuspensionEstudiante.class, id, lockMode));
     }
 
-    public void eliminar(SuspensionEstudiante entity) {
-        entityManager.remove(entity);
+    public Optional<Instant> vigenteHasta(UUID estudianteId, Instant ahora) {
+        return Optional.ofNullable(entityManager.createQuery("""
+                select max(suspension.fin) from SuspensionEstudiante suspension
+                where suspension.estudianteId = :estudianteId and suspension.levantadaEn is null
+                    and suspension.inicio <= :ahora and suspension.fin > :ahora
+                """, Instant.class)
+                .setParameter("estudianteId", estudianteId)
+                .setParameter("ahora", ahora).getSingleResult());
     }
 }

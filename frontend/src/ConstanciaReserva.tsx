@@ -3,10 +3,21 @@ import { api, mensaje } from './api'
 import type { Constancia } from './api'
 import { ErrorConsulta, fechaBolivia, fechaNumerica, rangoHoras } from './ui'
 
-export function EstadoReserva({ estado }: { estado: Constancia['estado'] }) {
-  return estado === 'confirmada'
-    ? <strong className="estado libre">Confirmada</strong>
-    : <strong className="estado">Cancelada</strong>
+export function EstadoReserva({ estado, fin }: { estado: Constancia['estado']; fin?: string }) {
+  const [ahora, setAhora] = useState(Date.now)
+  const final = estado === 'confirmada' && fin ? Date.parse(fin) : NaN
+  const finalizada = final <= ahora
+
+  useEffect(() => {
+    if (!Number.isFinite(final) || finalizada) return
+    const demora = Math.max(0, Math.min(final - Date.now(), 2_147_483_647))
+    const temporizador = window.setTimeout(() => setAhora(Date.now()), demora)
+    return () => window.clearTimeout(temporizador)
+  }, [final, finalizada, ahora])
+
+  if (estado === 'cancelada') return <strong className="estado">Cancelada</strong>
+  if (finalizada) return <strong className="estado finalizada">Finalizada</strong>
+  return <strong className="estado libre">Confirmada</strong>
 }
 
 export function ConstanciaReserva({ reservaId, enDisponibilidad = false }: {
@@ -32,7 +43,7 @@ export function ConstanciaReserva({ reservaId, enDisponibilidad = false }: {
     <section className="tarjeta contenido constancia-reserva" aria-labelledby={idTitulo}>
       <header className="fila titulo-seccion">
         <Titulo id={idTitulo}>Constancia de reserva</Titulo>
-        {constancia && <EstadoReserva estado={constancia.estado} />}
+        {constancia && <EstadoReserva estado={constancia.estado} fin={constancia.fin} />}
       </header>
       {!constancia && !error && <p role="status">Cargando constancia…</p>}
       {error && <ErrorConsulta error={error} reintentar={() => {

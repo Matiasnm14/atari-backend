@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import upb.edu.atari.service.exception.ConflictoCatalogoException;
 import upb.edu.atari.service.exception.EstudianteNoHabilitadoException;
+import upb.edu.atari.service.exception.EstudianteSuspendidoException;
 import upb.edu.atari.service.exception.FechaNoPermitidaException;
 import upb.edu.atari.service.exception.IntervaloCatalogoInvalidoException;
 import upb.edu.atari.service.exception.LimiteReservaException;
@@ -48,6 +49,11 @@ class AtariExceptionHandler {
     @ExceptionHandler(EstudianteNoHabilitadoException.class)
     ProblemDetail estudianteNoHabilitado(EstudianteNoHabilitadoException error) {
         return problema(HttpStatus.FORBIDDEN, "ESTUDIANTE_NO_HABILITADO", error.getMessage());
+    }
+
+    @ExceptionHandler(EstudianteSuspendidoException.class)
+    ProblemDetail estudianteSuspendido(EstudianteSuspendidoException error) {
+        return problema(HttpStatus.FORBIDDEN, "ESTUDIANTE_SUSPENDIDO", error.getMessage());
     }
 
     @ExceptionHandler(PoliticaNoVigenteException.class)

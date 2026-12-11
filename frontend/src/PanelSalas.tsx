@@ -3,6 +3,7 @@ import type { FormEvent } from 'react'
 import { api, ejecutar, ErrorApi, mensaje } from './api'
 import type { Accion, Asignacion, Cierre, Equipo, Franja, Horario, ReservaAfectada, Sala } from './api'
 import { PanelPoliticas } from './PanelPoliticas'
+import { PanelIncidencias } from './PanelIncidencias'
 import { PanelReportes } from './PanelReportes'
 import { PanelReservasGestion } from './PanelReservasGestion'
 import { SelectorFecha } from './SelectorFecha'
@@ -13,7 +14,7 @@ const gestion = '/api/gestion'
 const rutaLoteHorarios = `${gestion}/horarios-sala/lote`
 const rutaLoteCierres = `${gestion}/cierres-sala/lote`
 const dias = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo']
-const secciones = ['Salas', 'Horarios', 'Cierres', 'Reservas', 'Reportes', 'Políticas'] as const
+const secciones = ['Salas', 'Horarios', 'Cierres', 'Reservas', 'Incidencias', 'Estadísticas de reservas', 'Políticas'] as const
 type Seccion = typeof secciones[number]
 const tabs = ['Datos', 'Equipamiento', 'Disponibilidad'] as const
 type Tab = typeof tabs[number]
@@ -251,7 +252,8 @@ export function PanelSalas() {
           reintentar={() => setRevisionSalas(actual => actual + 1)} />}
         {seccion === 'Políticas' && <PanelPoliticas />}
         {seccion === 'Reservas' && <PanelReservasGestion salas={salas ?? []} ocupado={ocupado} cambiarOcupado={setOcupado} />}
-        {seccion === 'Reportes' && <PanelReportes salas={salas ?? []} />}
+        {seccion === 'Incidencias' && <PanelIncidencias ocupado={ocupado} cambiarOcupado={setOcupado} />}
+        {seccion === 'Estadísticas de reservas' && <PanelReportes salas={salas ?? []} />}
         {seccion === 'Salas' && !editorAbierto && (
           !salas ? (!errorSalas && <p role="status">Cargando salas…</p>) :
             salas.length === 0 ? <p role="status">Aún no hay salas registradas.</p> : (

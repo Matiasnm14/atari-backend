@@ -1,4 +1,6 @@
-export type Sesion = { usuarioId: string; nombreCompleto: string; esGestor: boolean; puedeReservar: boolean }
+export type Sesion = {
+  usuarioId: string; nombreCompleto: string; esGestor: boolean; puedeReservar: boolean; suspendidoHasta?: string | null
+}
 export type Sala = {
   id: string; codigo: string; nombre: string; ubicacion: string; capacidad: number; habilitada: boolean
 }
@@ -42,7 +44,9 @@ export async function api<T>(ruta: string, opciones?: RequestInit): Promise<T> {
     if (respuesta.status === 401 && !ruta.startsWith('/api/auth/')) {
       window.dispatchEvent(new Event('atari:sesion-vencida'))
     }
-    throw new ErrorApi(respuesta.status, await respuesta.json().catch(() => ({})))
+    const problema = await respuesta.json().catch(() => ({}))
+    if (problema.codigo === 'ESTUDIANTE_SUSPENDIDO') window.dispatchEvent(new Event('atari:consultar-sesion'))
+    throw new ErrorApi(respuesta.status, problema)
   }
   return respuesta.status === 204 ? undefined as T : await respuesta.json() as T
 }

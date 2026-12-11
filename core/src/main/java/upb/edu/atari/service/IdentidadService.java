@@ -8,9 +8,12 @@ import upb.edu.atari.repository.entity.PerfilEstudiante;
 import upb.edu.atari.repository.entity.UsuarioUniversitario;
 import upb.edu.atari.repository.enums.EstadoHabilitacion;
 import upb.edu.atari.repository.repos.PerfilEstudianteRepository;
+import upb.edu.atari.repository.repos.SuspensionEstudianteRepository;
 import upb.edu.atari.repository.repos.UsuarioUniversitarioRepository;
 import upb.edu.atari.service.exception.EstudianteNoHabilitadoException;
+import upb.edu.atari.service.exception.EstudianteSuspendidoException;
 
+import java.time.Clock;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -18,10 +21,15 @@ import java.util.UUID;
 public class IdentidadService {
     private final UsuarioUniversitarioRepository usuarios;
     private final PerfilEstudianteRepository perfiles;
+    private final SuspensionEstudianteRepository suspensiones;
+    private final Clock reloj;
 
-    public IdentidadService(UsuarioUniversitarioRepository usuarios, PerfilEstudianteRepository perfiles) {
+    public IdentidadService(UsuarioUniversitarioRepository usuarios, PerfilEstudianteRepository perfiles,
+                            SuspensionEstudianteRepository suspensiones, Clock reloj) {
         this.usuarios = usuarios;
         this.perfiles = perfiles;
+        this.suspensiones = suspensiones;
+        this.reloj = reloj;
     }
 
     @Transactional(readOnly = true)
@@ -29,9 +37,10 @@ public class IdentidadService {
         return buscarActiva(usuarioId, LockModeType.NONE)
                 .map(usuario -> {
                     var habilitacion = habilitacion(usuarioId, LockModeType.NONE);
+                    var fin = habilitacion == null ? null : suspensiones.vigenteHasta(usuarioId, reloj.instant()).orElse(null);
                     return new IdentidadResponse(
                             usuarioId, usuario.getCodigoUniversitario(), usuario.getNombreCompleto(),
-                            usuario.getEsGestor(), habilitacion, puedeReservar(habilitacion)
+                            usuario.getEsGestor(), habilitacion, puedeReservar(habilitacion) && fin == null, fin
                     );
                 });
     }
@@ -49,6 +58,7 @@ public class IdentidadService {
         if (!puedeReservar(bloquearPerfilActivo(estudianteId, LockModeType.PESSIMISTIC_WRITE))) {
             throw new EstudianteNoHabilitadoException();
         }
+        if (suspensiones.vigenteHasta(estudianteId, reloj.instant()).isPresent()) throw new EstudianteSuspendidoException();
     }
 
     @Transactional

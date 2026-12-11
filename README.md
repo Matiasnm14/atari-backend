@@ -93,6 +93,8 @@ El script imprime la fecha para presentar. Configura la política de prueba y lo
 
 En **Mis reservas**, elige **Modificar** para cambiar la sala, la fecha o el horario. Abre **Ver constancia** para comprobar el nuevo horario y el mismo código. Con **Cancelar → Confirmar cancelación**, la reserva queda cancelada y la franja se libera. Ambos cambios quedan registrados en el historial.
 
+Cuando termina el horario de una reserva confirmada, la interfaz muestra **Finalizada** en la lista y la constancia del estudiante y en el panel del gestor. En los reportes se incluye en el total de confirmadas.
+
 El script de demo configura un plazo de **30 minutos antes del inicio** para cada acción. El plazo se toma de la política asociada a cada reserva. La reprogramación evalúa la nueva franja con la política vigente y vincula esa versión a la reserva. Con un plazo sin configurar, la acción se permite hasta antes del inicio. Los plazos institucionales quedan pendientes de aprobación.
 
 ### HU-10 · Intervención del gestor
@@ -111,9 +113,15 @@ La bitácora muestra la acción, el gestor de la sesión, la fecha, el motivo y 
 
 ### HU-11 · Reporte de reservas
 
-Con `DEMO-G01`, abre **Reportes**, selecciona un rango de fechas y consulta todas las salas o una en particular. El reporte abre con el mes actual. Muestra el total de reservas confirmadas y canceladas, con el desglose por sala. Los dos extremos del rango se incluyen según la fecha de inicio de cada reserva en hora de Bolivia. El estado es el actual. Una reserva reprogramada cuenta en su sala y fecha nuevas, y un período sin registros devuelve totales en cero.
+Con `DEMO-G01`, abre **Estadísticas de reservas**, selecciona un rango de fechas y consulta todas las salas o una en particular. El reporte abre con el mes actual. Muestra el total de reservas confirmadas y canceladas, con el desglose por sala. Los dos extremos del rango se incluyen según la fecha de inicio de cada reserva en hora de Bolivia. El estado es el actual. Una reserva reprogramada cuenta en su sala y fecha nuevas, y un período sin registros devuelve totales en cero.
 
 La API de gestor expone `GET /api/gestion/reportes/reservas` con `desde` y `hasta` en formato `YYYY-MM-DD` y `salaId` opcional.
+
+### Incidencias anónimas y suspensiones de demo
+
+Con una sesión de estudiante, abre una sala y elige **Reportar una incidencia**. Puedes reportar mal uso o una sala reservada aparentemente vacía. El sistema registra la hora de envío y enlaza la reserva en curso si existe. Para reportar desuso debe haber una reserva en curso. Se requiere sesión para enviar el reporte y la identidad de quien lo envía queda fuera del registro.
+
+Con `DEMO-G01`, abre **Incidencias** y revisa el caso. Una incidencia confirmada con reserva asociada permite aplicar al titular una suspensión inmediata con motivo y hora de fin. El gestor puede levantarla con motivo. Durante la vigencia, el titular conserva el acceso a su cuenta y a sus reservas existentes, y se bloquea la creación o reprogramación de una reserva. Estas operaciones de incidencias y sanciones están habilitadas con los perfiles `demo` y `test`.
 
 Si el backend escucha en otro puerto, exporta `ATARI_API_URL` con su origen antes de preparar o abrir el frontend. Por ejemplo, `export ATARI_API_URL=http://127.0.0.1:8088`.
 
@@ -175,7 +183,7 @@ Los recursos de la tabla permiten crear con `POST`, consultar un registro con `G
 
 | Recursos | Forma de consultar, actualizar y eliminar |
 | --- | --- |
-| `usuarios-universitarios`, `salas`, `equipamientos`, `horarios-sala`, `cierres-sala`, `politicas`, `incidencias-tecnicas`, `suspensiones-estudiante` | `/api/gestion/{recurso}/{id}` |
+| `usuarios-universitarios`, `salas`, `equipamientos`, `horarios-sala`, `cierres-sala`, `politicas`, `incidencias-tecnicas` | `/api/gestion/{recurso}/{id}` |
 | `perfiles-estudiante` | `/api/gestion/perfiles-estudiante/{usuarioId}` |
 | `salas-equipamientos` | `/api/gestion/salas-equipamientos/{salaId}/{equipamientoId}` |
 

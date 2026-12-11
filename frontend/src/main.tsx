@@ -6,6 +6,7 @@ import type { Sesion } from './api'
 import { CatalogoSalas } from './CatalogoSalas'
 import { MisReservas } from './MisReservas'
 import { PanelSalas } from './PanelSalas'
+import { fechaHoraBolivia } from './ui'
 import './styles.css'
 
 function App() {
@@ -21,6 +22,8 @@ function App() {
   const tituloIngreso = useRef<HTMLHeadingElement>(null)
   const reenfocarIngreso = useRef(false)
   const enfocarContenido = useRef(false)
+  const usuarioEstudiante = sesion && !sesion.esGestor ? sesion.usuarioId : null
+  const finSuspension = sesion?.suspendidoHasta
 
   useEffect(() => {
     const controlador = new AbortController()
@@ -52,6 +55,39 @@ function App() {
       reenfocarIngreso.current = false
     }
   }, [sesion])
+
+  useEffect(() => {
+    if (!usuarioEstudiante) return
+    let solicitud: AbortController | undefined
+    let temporizador: number | undefined
+    async function consultarSesion() {
+      solicitud?.abort()
+      const controlador = new AbortController()
+      solicitud = controlador
+      try {
+        const datos = await api<Sesion>('/api/auth/me', { signal: controlador.signal })
+        if (!controlador.signal.aborted) setSesion(actual => actual?.usuarioId === datos.usuarioId ? datos : actual)
+      } catch {
+        // La consulta habitual de sesión volverá a ejecutarse al regresar a la ventana.
+      }
+    }
+    if (finSuspension) {
+      function consultarAlVencer() {
+        const demora = Date.parse(finSuspension!) - Date.now()
+        if (demora <= 0) void consultarSesion()
+        else temporizador = window.setTimeout(consultarAlVencer, Math.min(demora, 2_147_483_647))
+      }
+      consultarAlVencer()
+    }
+    window.addEventListener('focus', consultarSesion)
+    window.addEventListener('atari:consultar-sesion', consultarSesion)
+    return () => {
+      solicitud?.abort()
+      window.clearTimeout(temporizador)
+      window.removeEventListener('focus', consultarSesion)
+      window.removeEventListener('atari:consultar-sesion', consultarSesion)
+    }
+  }, [usuarioEstudiante, finSuspension])
 
   useLayoutEffect(() => {
     if (enfocarContenido.current) {
@@ -167,6 +203,9 @@ function App() {
         </div>
       </header>
       {error && <p className="error error-sesion" role="alert">{error}</p>}
+      {finSuspension && <p className="advertencia error-sesion" role="status">
+        Reservas suspendidas hasta el {fechaHoraBolivia(finSuspension)}.
+      </p>}
       {sesion.esGestor ? <PanelSalas /> : (
         <>
           <CatalogoSalas puedeReservar={sesion.puedeReservar} oculto={seccion === 'reservas'}

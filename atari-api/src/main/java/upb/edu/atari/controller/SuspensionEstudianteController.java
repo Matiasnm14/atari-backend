@@ -2,24 +2,23 @@ package upb.edu.atari.controller;
 
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.Valid;
-import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.DeleteMapping;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
+import org.springframework.context.annotation.Profile;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
-
-import upb.edu.atari.repository.dto.SuspensionEstudianteRequest;
 import upb.edu.atari.repository.dto.SuspensionEstudianteResponse;
 import upb.edu.atari.service.SuspensionEstudianteService;
 
 import java.util.UUID;
 
 @RestController
+@Profile({"demo", "test"})
 @RequestMapping("/api/gestion/suspensiones-estudiante")
 @SecurityRequirement(name = "sesionAtari")
 public class SuspensionEstudianteController {
@@ -29,32 +28,16 @@ public class SuspensionEstudianteController {
         this.service = service;
     }
 
-    @PostMapping
-    public ResponseEntity<SuspensionEstudianteResponse> crear(@Valid @RequestBody SuspensionEstudianteRequest datos) {
-        var entity = service.crear(datos);
-        var location = ServletUriComponentsBuilder.fromCurrentRequestUri()
-                .path("/{id}")
-                .buildAndExpand(entity.id())
-                .toUri();
-        return ResponseEntity.created(location).body(entity);
-    }
-
     @GetMapping("/{id}")
     public SuspensionEstudianteResponse obtener(@PathVariable UUID id) {
         return service.obtener(id);
     }
 
-    @PutMapping("/{id}")
-    public SuspensionEstudianteResponse actualizar(
-            @PathVariable UUID id,
-            @Valid @RequestBody SuspensionEstudianteRequest datos
-    ) {
-        return service.actualizar(id, datos);
+    @PostMapping("/{id}/levantamiento")
+    public SuspensionEstudianteResponse levantar(@AuthenticationPrincipal UUID gestorId, @PathVariable UUID id,
+                                                  @Valid @RequestBody Levantamiento datos) {
+        return service.levantar(id, gestorId, datos.motivo());
     }
 
-    @DeleteMapping("/{id}")
-    public ResponseEntity<Void> eliminar(@PathVariable UUID id) {
-        service.eliminar(id);
-        return ResponseEntity.noContent().build();
-    }
+    public record Levantamiento(@NotBlank @Size(max = 250) String motivo) {}
 }

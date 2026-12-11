@@ -129,7 +129,7 @@ class AtariApplicationTests {
         assertThat(flyway.info().applied())
                 .extracting(MigrationInfo::getVersion)
                 .contains(MigrationVersion.fromVersion("1"), MigrationVersion.fromVersion("2"),
-                        MigrationVersion.fromVersion("3"), MigrationVersion.fromVersion("4"));
+                        MigrationVersion.fromVersion("3"), MigrationVersion.fromVersion("4"), MigrationVersion.fromVersion("5"));
 
         mvc.perform(get("/v3/api-docs"))
                 .andExpect(status().isOk())
@@ -185,10 +185,6 @@ class AtariApplicationTests {
         var incidencia = comprobarCrud(sesion, "incidencias-tecnicas", Map.of(
                 "codigoCorrelacion", UUID.randomUUID().toString(), "reservaId", reservaId.toString(),
                 "operacion", "confirmar", "codigoError", "ERROR_TEST"), "detalleSeguro", "Mensaje de prueba");
-        var suspension = comprobarCrud(sesion, "suspensiones-estudiante", Map.of(
-                "estudianteId", usuario.id(), "aplicadaPor", usuario.id(), "motivo", "Motivo de prueba",
-                "inicio", "2030-02-01T00:00:00Z", "fin", "2030-02-03T00:00:00Z"),
-                "motivo", "Motivo actualizado");
 
         mvc.perform(autenticado(delete(sala.ruta()), sesion))
                 .andExpect(status().isConflict())
@@ -197,7 +193,7 @@ class AtariApplicationTests {
         mvc.perform(autenticado(delete(incidencia.ruta()), sesion)).andExpect(status().isNoContent());
         mvc.perform(autenticado(get(incidencia.ruta()), sesion)).andExpect(status().isNotFound());
         jdbc.sql("delete from reservas where id = :id").param("id", reservaId).update();
-        for (var registro : List.of(suspension, politica, cierre, horario,
+        for (var registro : List.of(politica, cierre, horario,
                 asignacion, equipo, sala, perfil, usuario)) {
             mvc.perform(autenticado(delete(registro.ruta()), sesion)).andExpect(status().isNoContent());
             mvc.perform(autenticado(get(registro.ruta()), sesion))
@@ -1153,6 +1149,87 @@ class AtariApplicationTests {
             limpiarSalaDeReservas(segunda);
             limpiarPolitica(politica);
         }
+    }
+
+    @Test
+    void revisaIncidenciasAnonimasYAplicaSuspensionesReversiblesSoloComoGestor() throws Exception {
+        var fecha = LocalDate.parse("2030-03-01");
+        var ahora = horaBoliviana(fecha, 8, 0);
+        when(reloj.instant()).thenReturn(ahora);
+        var gestor = iniciarSesion("DEMO-G01", "clave-gestor-prueba");
+        var titular = iniciarSesion("DEMO-E01", "clave-estudiante-prueba");
+        var observador = iniciarSesion("DEMO-E02", "clave-estudiante-alternativa");
+        var sala = salaParaReservas(gestor, "INC-A", fecha);
+        var otraSala = salaParaReservas(gestor, "INC-B", fecha);
+        var politica = politicaParaReservas(gestor, ahora, Map.of());
+        var gestion = "/api/gestion/incidencias-sala";
+        var reporte = "/api/salas/" + sala + "/incidencias";
+        var desuso = "{\"tipo\":\"desuso\",\"detalle\":\"La sala estaba vacía\"}";
+        var revision = "{\"confirmar\":true,\"motivo\":\"Verificado por el gestor\"}";
+        try {
+            var reserva = confirmarSala(titular, sala, fecha + "T10:00:00-04:00", fecha + "T13:00:00-04:00");
+            when(reloj.instant()).thenReturn(horaBoliviana(fecha, 10, 0));
+            mvc.perform(post(reporte).content(desuso)).andExpect(status().isUnauthorized());
+            mvc.perform(autenticado(post(reporte).content(desuso), gestor)).andExpect(status().isForbidden());
+            mvc.perform(autenticado(post("/api/salas/" + otraSala + "/incidencias").content(desuso), observador))
+                    .andExpect(status().is(422)).andExpect(jsonPath("$.codigo").value("SALA_SIN_RESERVA_VIGENTE"));
+            mvc.perform(autenticado(get(gestion), observador)).andExpect(status().isForbidden());
+            var id = registrarIncidencia(reporte, desuso, observador);
+            var contenido = mvc.perform(autenticado(get(gestion).param("estado", "pendiente"), gestor)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$[0].id").value(id)).andExpect(jsonPath("$[0].reservaId").value(reserva.get("id").asText()))
+                    .andExpect(jsonPath("$[0].codigoTitular").value("DEMO-E01"))
+                    .andReturn().getResponse().getContentAsString();
+            assertThat(contenido).doesNotContain("DEMO-E02", observador.id(), "reportante", "denunciante");
+
+            var caso = gestion + "/" + id;
+            var fin = horaBoliviana(fecha, 11, 0);
+            var sancion = json.writeValueAsString(Map.of("motivo", "Incidencia verificada", "fin", fin.toString()));
+            mvc.perform(autenticado(post(caso + "/suspension").content(sancion), gestor)).andExpect(status().isConflict());
+            mvc.perform(autenticado(patch(caso).content(revision), observador)).andExpect(status().isForbidden());
+            mvc.perform(autenticado(patch(caso).content(revision), gestor)).andExpect(status().isNoContent());
+            mvc.perform(autenticado(patch(caso).content(revision), gestor)).andExpect(status().isConflict());
+            mvc.perform(autenticado(post(caso + "/suspension").content(sancion), observador)).andExpect(status().isForbidden());
+            mvc.perform(autenticado(post(caso + "/suspension").content(sancion), gestor)).andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.aplicadaPor").value(gestor.id())).andExpect(jsonPath("$.estudianteId").value(titular.id()));
+            mvc.perform(autenticado(post(caso + "/suspension").content(sancion), gestor)).andExpect(status().isConflict());
+            mvc.perform(autenticado(get("/api/auth/me"), titular)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.puedeReservar").value(false)).andExpect(jsonPath("$.suspendidoHasta").value(fin.toString()));
+            mvc.perform(autenticado(post("/api/reservas").content(solicitudSala(otraSala,
+                            fecha + "T14:00:00-04:00", fecha + "T15:00:00-04:00")), titular))
+                    .andExpect(status().isForbidden()).andExpect(jsonPath("$.codigo").value("ESTUDIANTE_SUSPENDIDO"));
+            assertThat(contarReservas(sala)).isEqualTo(1);
+
+            var segundoCaso = gestion + "/" + registrarIncidencia(reporte,
+                    "{\"tipo\":\"mal_uso\"}", observador);
+            when(reloj.instant()).thenReturn(fin);
+            mvc.perform(autenticado(get("/api/auth/me"), titular)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.puedeReservar").value(true));
+            mvc.perform(autenticado(patch(segundoCaso).content(revision), gestor)).andExpect(status().isNoContent());
+            var respuesta = mvc.perform(autenticado(post(segundoCaso + "/suspension").content(json.writeValueAsString(
+                            Map.of("motivo", "Segundo caso verificado", "fin", horaBoliviana(fecha, 12, 0).toString()))), gestor))
+                    .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+            var suspensionId = json.readTree(respuesta).get("id").asText();
+            mvc.perform(autenticado(post("/api/gestion/suspensiones-estudiante/" + suspensionId + "/levantamiento")
+                            .content("{\"motivo\":\"Corrección de la revisión\"}"), gestor)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.levantadaPor").value(gestor.id()));
+            mvc.perform(autenticado(get("/api/auth/me"), titular)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.puedeReservar").value(true));
+            confirmarSala(titular, otraSala, fecha + "T14:00:00-04:00", fecha + "T15:00:00-04:00");
+        } finally {
+            for (var id : List.of(sala, otraSala)) {
+                jdbc.sql("delete from incidencias_sala where sala_id = :id").param("id", UUID.fromString(id)).update();
+                limpiarSalaDeReservas(id);
+            }
+            jdbc.sql("delete from suspensiones_estudiante where estudiante_id = :id")
+                    .param("id", UUID.fromString(titular.id())).update();
+            limpiarPolitica(politica);
+        }
+    }
+
+    private String registrarIncidencia(String ruta, String datos, SesionPrueba estudiante) throws Exception {
+        var cuerpo = mvc.perform(autenticado(post(ruta).content(datos), estudiante)).andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        return json.readTree(cuerpo).get("id").asText();
     }
 
     @Test

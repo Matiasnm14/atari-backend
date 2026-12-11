@@ -57,6 +57,17 @@ public class ReservaRepository {
                 .setParameter("id", id).getSingleResultOrNull());
     }
 
+    public Optional<UUID> buscarConfirmadaEn(UUID salaId, Instant hora) {
+        return Optional.ofNullable(entityManager.createQuery("""
+                select reserva.id from Reserva reserva
+                where reserva.salaId = :salaId and reserva.estado = :estado
+                    and reserva.inicio <= :hora and reserva.fin > :hora
+                """, UUID.class)
+                .setParameter("salaId", salaId)
+                .setParameter("estado", EstadoReserva.confirmada)
+                .setParameter("hora", hora).getSingleResultOrNull());
+    }
+
     public Optional<ReservaGestionResponse> buscarGestion(UUID id) {
         return Optional.ofNullable(entityManager.createQuery(CONSULTA_GESTION + "where reserva.id = :id", ReservaGestionResponse.class)
                 .setParameter("id", id).getSingleResultOrNull());

@@ -5,7 +5,6 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
-import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UuidGenerator;
 
 import java.time.Instant;
@@ -25,7 +24,6 @@ public class SuspensionEstudiante {
     @Column(name = "aplicada_por")
     private UUID aplicadaPor;
 
-    @CreationTimestamp
     @Column(name = "registrada_en", updatable = false)
     private Instant registradaEn;
 
@@ -52,32 +50,20 @@ public class SuspensionEstudiante {
             UUID aplicadaPor,
             String motivo,
             Instant inicio,
-            Instant fin,
-            Instant levantadaEn,
-            UUID levantadaPor,
-            String motivoLevantamiento
-    ) {
-        actualizar(estudianteId, aplicadaPor, motivo, inicio, fin, levantadaEn, levantadaPor, motivoLevantamiento);
-    }
-
-    public void actualizar(
-            UUID estudianteId,
-            UUID aplicadaPor,
-            String motivo,
-            Instant inicio,
-            Instant fin,
-            Instant levantadaEn,
-            UUID levantadaPor,
-            String motivoLevantamiento
+            Instant fin
     ) {
         this.estudianteId = estudianteId;
         this.aplicadaPor = aplicadaPor;
         this.motivo = motivo;
+        this.registradaEn = inicio;
         this.inicio = inicio;
         this.fin = fin;
-        this.levantadaEn = levantadaEn;
-        this.levantadaPor = levantadaPor;
-        this.motivoLevantamiento = motivoLevantamiento;
+    }
+
+    public void levantar(UUID gestorId, String motivo, Instant ahora) {
+        this.levantadaEn = ahora;
+        this.levantadaPor = gestorId;
+        this.motivoLevantamiento = motivo;
     }
 
     public UUID getId() {

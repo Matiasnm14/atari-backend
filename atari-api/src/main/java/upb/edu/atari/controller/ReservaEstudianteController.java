@@ -21,6 +21,7 @@ import upb.edu.atari.service.ReservaService;
 import upb.edu.atari.service.FranjasReservaService;
 import upb.edu.atari.service.exception.ConflictoCatalogoException;
 import upb.edu.atari.service.exception.EstudianteNoHabilitadoException;
+import upb.edu.atari.service.exception.EstudianteSuspendidoException;
 import upb.edu.atari.service.exception.FechaNoPermitidaException;
 import upb.edu.atari.service.exception.IntervaloCatalogoInvalidoException;
 import upb.edu.atari.service.exception.LimiteReservaException;
@@ -50,7 +51,7 @@ public class ReservaEstudianteController {
                                      @Valid @RequestBody ConfirmarReservaRequest datos) {
         try {
             return reservas.confirmar(estudianteId, datos);
-        } catch (ConflictoCatalogoException | EstudianteNoHabilitadoException | FechaNoPermitidaException
+        } catch (ConflictoCatalogoException | EstudianteNoHabilitadoException | EstudianteSuspendidoException | FechaNoPermitidaException
                  | IntervaloCatalogoInvalidoException | LimiteReservaException | PoliticaNoVigenteException
                  | RecursoNoEncontradoException error) {
             throw error;

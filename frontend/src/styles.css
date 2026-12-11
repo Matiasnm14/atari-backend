@@ -110,6 +110,7 @@ fieldset.fila { align-items: end; }
 }
 .estado.habilitada { background: var(--brand-accent); color: var(--brand-primary); }
 .estado.libre { background: var(--available-bg); color: var(--available-ink); }
+.estado.finalizada { background: var(--selected-bg); color: var(--brand-primary); }
 .estado.ocupada { background: var(--occupied-bg); color: var(--occupied-ink); }
 
 /* Ingreso */
@@ -533,6 +534,8 @@ fieldset.fila { align-items: end; }
   width: 100%; resize: vertical; padding: 8px 12px; border: 1px solid var(--border-control);
   border-radius: 10px; background: var(--surface-card); color: var(--text-primary); font: inherit;
 }
+.reporte-sala fieldset { display: grid; gap: 12px; }
+.reporte-sala fieldset > div > label { margin-bottom: 8px; }
 .volver-reservas { margin-bottom: 16px; }
 .constancia-reserva { border-inline-start: 4px solid var(--brand-accent); }
 .constancia-reserva h4 { margin: 0; font-size: 1.25rem; line-height: 1.2; }

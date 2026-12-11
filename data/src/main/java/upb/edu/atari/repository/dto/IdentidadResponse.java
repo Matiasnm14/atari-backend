@@ -2,6 +2,7 @@ package upb.edu.atari.repository.dto;
 
 import upb.edu.atari.repository.enums.EstadoHabilitacion;
 
+import java.time.Instant;
 import java.util.UUID;
 
 public record IdentidadResponse(
@@ -10,6 +11,7 @@ public record IdentidadResponse(
         String nombreCompleto,
         boolean esGestor,
         EstadoHabilitacion habilitacion,
-        boolean puedeReservar
+        boolean puedeReservar,
+        Instant suspendidoHasta
 ) {
 }

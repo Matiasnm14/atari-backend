@@ -256,6 +256,31 @@ Ref: reservas.politica_reserva_id > politicas_reserva.id
 Ref: historial_reserva.reserva_id > reservas.id
 Ref: historial_reserva.actor_id > usuarios_universitarios.id
 Ref: incidencias_tecnicas.reserva_id > reservas.id
+Table incidencias_sala {
+  id uuid [pk]
+  sala_id uuid [not null]
+  reserva_id uuid
+  tipo varchar(16) [not null]
+  detalle varchar(500)
+  registrada_en timestamptz [not null]
+  estado varchar(16) [not null]
+  revisada_en timestamptz
+  revisada_por uuid
+  motivo_revision varchar(500)
+  suspension_id uuid [unique]
+
+  indexes {
+    (estado, registrada_en)
+  }
+
+  Note: 'Reportes estudiantiles anónimos. El desuso requiere una reserva en curso, y una suspensión se vincula tras la revisión del gestor.'
+}
+
+Ref: incidencias_sala.sala_id > salas.id
+Ref: incidencias_sala.reserva_id > reservas.id
+Ref: incidencias_sala.revisada_por > usuarios_universitarios.id
+Ref: incidencias_sala.suspension_id > suspensiones_estudiante.id
+
 Ref: suspensiones_estudiante.estudiante_id > perfiles_estudiante.usuario_id
 Ref: suspensiones_estudiante.aplicada_por > usuarios_universitarios.id
 Ref: suspensiones_estudiante.levantada_por > usuarios_universitarios.id

@@ -138,7 +138,7 @@ export function MisReservas({ puedeReservar, confirmando, cambiarConfirmando, ac
                   <li key={reserva.id} className="tarjeta contenido fila">
                     <div className="resumen-reserva">
                       <ResumenReserva reserva={reserva} encabezado />
-                      <EstadoReserva estado={reserva.estado} />
+                      <EstadoReserva estado={reserva.estado} fin={reserva.fin} />
                     </div>
                     <div className="fila acciones-reserva">
                       <button type="button" className="secundario"
