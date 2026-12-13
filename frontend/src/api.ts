@@ -1,5 +1,6 @@
 export type Sesion = {
   usuarioId: string; nombreCompleto: string; esGestor: boolean; puedeReservar: boolean; suspendidoHasta?: string | null
+  proximaSuspensionEn?: string | null
 }
 export type Sala = {
   id: string; codigo: string; nombre: string; ubicacion: string; capacidad: number; habilitada: boolean

@@ -49,13 +49,14 @@ public class SuspensionEstudiante {
             UUID estudianteId,
             UUID aplicadaPor,
             String motivo,
+            Instant registradaEn,
             Instant inicio,
             Instant fin
     ) {
         this.estudianteId = estudianteId;
         this.aplicadaPor = aplicadaPor;
         this.motivo = motivo;
-        this.registradaEn = inicio;
+        this.registradaEn = registradaEn;
         this.inicio = inicio;
         this.fin = fin;
     }

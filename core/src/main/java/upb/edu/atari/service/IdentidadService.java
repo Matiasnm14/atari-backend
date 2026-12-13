@@ -37,10 +37,12 @@ public class IdentidadService {
         return buscarActiva(usuarioId, LockModeType.NONE)
                 .map(usuario -> {
                     var habilitacion = habilitacion(usuarioId, LockModeType.NONE);
-                    var fin = habilitacion == null ? null : suspensiones.vigenteHasta(usuarioId, reloj.instant()).orElse(null);
+                    var ahora = reloj.instant();
+                    var fin = habilitacion == null ? null : suspensiones.vigenteHasta(usuarioId, ahora).orElse(null);
+                    var inicio = habilitacion == null || fin != null ? null : suspensiones.proximoInicio(usuarioId, ahora).orElse(null);
                     return new IdentidadResponse(
                             usuarioId, usuario.getCodigoUniversitario(), usuario.getNombreCompleto(),
-                            usuario.getEsGestor(), habilitacion, puedeReservar(habilitacion) && fin == null, fin
+                            usuario.getEsGestor(), habilitacion, puedeReservar(habilitacion) && fin == null, fin, inicio
                     );
                 });
     }

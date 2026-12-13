@@ -24,6 +24,8 @@ function App() {
   const enfocarContenido = useRef(false)
   const usuarioEstudiante = sesion && !sesion.esGestor ? sesion.usuarioId : null
   const finSuspension = sesion?.suspendidoHasta
+  const inicioSuspension = sesion?.proximaSuspensionEn
+  const cambioSuspension = finSuspension ?? inicioSuspension
 
   useEffect(() => {
     const controlador = new AbortController()
@@ -71,13 +73,14 @@ function App() {
         // La consulta habitual de sesión volverá a ejecutarse al regresar a la ventana.
       }
     }
-    if (finSuspension) {
-      function consultarAlVencer() {
-        const demora = Date.parse(finSuspension!) - Date.now()
+    if (cambioSuspension) {
+      const cambio = Date.parse(cambioSuspension)
+      function consultarAlCambiar() {
+        const demora = cambio - Date.now()
         if (demora <= 0) void consultarSesion()
-        else temporizador = window.setTimeout(consultarAlVencer, Math.min(demora, 2_147_483_647))
+        else temporizador = window.setTimeout(consultarAlCambiar, Math.min(demora, 2_147_483_647))
       }
-      consultarAlVencer()
+      consultarAlCambiar()
     }
     window.addEventListener('focus', consultarSesion)
     window.addEventListener('atari:consultar-sesion', consultarSesion)
@@ -87,7 +90,7 @@ function App() {
       window.removeEventListener('focus', consultarSesion)
       window.removeEventListener('atari:consultar-sesion', consultarSesion)
     }
-  }, [usuarioEstudiante, finSuspension])
+  }, [usuarioEstudiante, cambioSuspension])
 
   useLayoutEffect(() => {
     if (enfocarContenido.current) {
@@ -205,6 +208,9 @@ function App() {
       {error && <p className="error error-sesion" role="alert">{error}</p>}
       {finSuspension && <p className="advertencia error-sesion" role="status">
         Reservas suspendidas hasta el {fechaHoraBolivia(finSuspension)}.
+      </p>}
+      {!finSuspension && inicioSuspension && <p className="advertencia error-sesion" role="status">
+        Suspensión de reservas programada para el {fechaHoraBolivia(inicioSuspension)}.
       </p>}
       {sesion.esGestor ? <PanelSalas /> : (
         <>

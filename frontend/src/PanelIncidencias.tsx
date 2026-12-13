@@ -30,7 +30,24 @@ export function PanelIncidencias({ ocupado, cambiarOcupado }: {
   const [error, setError] = useState('')
   const [errorAccion, setErrorAccion] = useState('')
   const [aviso, setAviso] = useState('')
+  const [horaConsultada, cambiarHora] = useState(Date.now)
   const caso = casos?.find(item => item.id === id)
+  const inicioSuspension = caso?.suspensionInicio ? Date.parse(caso.suspensionInicio) : undefined
+  const finSuspension = caso?.suspensionFin ? Date.parse(caso.suspensionFin) : undefined
+  const ahora = Math.max(horaConsultada, Date.now())
+  const estadoSuspension = caso?.levantadaEn ? 'Levantada'
+    : finSuspension === undefined ? null
+    : finSuspension <= ahora ? 'Vencida'
+    : inicioSuspension !== undefined && inicioSuspension > ahora ? 'Programada' : 'Vigente'
+  const siguienteCambio = estadoSuspension === 'Programada' ? inicioSuspension
+    : estadoSuspension === 'Vigente' ? finSuspension : undefined
+
+  useEffect(() => {
+    if (siguienteCambio === undefined) return
+    const demora = Math.max(0, Math.min(siguienteCambio - Date.now(), 2_147_483_647))
+    const temporizador = window.setTimeout(() => cambiarHora(Date.now()), demora)
+    return () => window.clearTimeout(temporizador)
+  }, [siguienteCambio, horaConsultada])
 
   useEffect(() => {
     const controlador = new AbortController()
@@ -57,7 +74,10 @@ export function PanelIncidencias({ ocupado, cambiarOcupado }: {
     setErrorAccion('')
     try {
       if (accion === 'suspender') {
-        await ejecutar({ metodo: 'POST', ruta: `${ruta}/${id}/suspension`, datos: { motivo, fin: conHoraBolivia(String(campos.get('fin'))) } })
+        const inicio = String(campos.get('inicio') ?? '')
+        await ejecutar({ metodo: 'POST', ruta: `${ruta}/${id}/suspension`, datos: {
+          motivo, inicio: inicio ? conHoraBolivia(inicio) : null, fin: conHoraBolivia(String(campos.get('fin'))),
+        } })
       } else if (accion === 'levantar') {
         await ejecutar({ metodo: 'POST', ruta: `/api/gestion/suspensiones-estudiante/${caso.suspensionId}/levantamiento`, datos: { motivo } })
       } else {
@@ -80,7 +100,6 @@ export function PanelIncidencias({ ocupado, cambiarOcupado }: {
     setAviso('')
   }
 
-  const vigente = !!caso?.suspensionFin && !caso.levantadaEn && Date.parse(caso.suspensionFin) > Date.now()
   return <div className="editor-gestion">
     {aviso && <p className="exito" role="status">{aviso}</p>}
     {error && <ErrorConsulta error={error} reintentar={recargar} />}
@@ -115,6 +134,7 @@ export function PanelIncidencias({ ocupado, cambiarOcupado }: {
         {caso.revisadaEn && <div><dt>Revisión</dt><dd>{caso.codigoRevisor} · {fechaHoraBolivia(caso.revisadaEn)}</dd>
           <dd>{caso.motivoRevision}</dd></div>}
         {caso.suspensionInicio && caso.suspensionFin && <div><dt>Suspensión</dt>
+          <dd><strong className="estado">{estadoSuspension}</strong></dd>
           <dd>{caso.codigoGestorSuspension} · {fechaHoraBolivia(caso.suspensionInicio)} – {fechaHoraBolivia(caso.suspensionFin)}</dd>
           <dd>{caso.motivoSuspension}</dd>
           {caso.levantadaEn && <dd>Levantada el {fechaHoraBolivia(caso.levantadaEn)} · {caso.codigoGestorLevantamiento} · {caso.motivoLevantamiento}</dd>}
@@ -127,12 +147,19 @@ export function PanelIncidencias({ ocupado, cambiarOcupado }: {
         </>}
         {caso.estado === 'confirmada' && caso.reservaId && !caso.suspensionId &&
           <button type="button" onClick={() => iniciar('suspender')}>Aplicar suspensión</button>}
-        {vigente && <button type="button" onClick={() => iniciar('levantar')}>Levantar suspensión</button>}
+        {(estadoSuspension === 'Programada' || estadoSuspension === 'Vigente') &&
+          <button type="button" onClick={() => iniciar('levantar')}>Levantar suspensión</button>}
       </div>}
       {accion && <form key={accion} onSubmit={guardar} className="acciones-gestion-reserva" aria-label={acciones[accion]}>
         <fieldset disabled={ocupado}>
           <h4>{acciones[accion]}</h4>
-          {accion === 'suspender' && <label>Fin de la suspensión (hora de Bolivia)<input type="datetime-local" name="fin" required /></label>}
+          {accion === 'suspender' && <>
+            <div className="campos">
+              <label>Inicio programado (opcional)<input type="datetime-local" name="inicio" /></label>
+              <label>Fin de la suspensión<input type="datetime-local" name="fin" required /></label>
+            </div>
+            <p className="nota">Hora de Bolivia. Con el inicio vacío, la suspensión comienza al guardar.</p>
+          </>}
           <label>Motivo<textarea name="motivo" rows={3} maxLength={accion === 'confirmar' || accion === 'descartar' ? 500 : 250} required /></label>
           {errorAccion && <p className="error" role="alert">{errorAccion}</p>}
           <div className="fila acciones-gestion-reserva">

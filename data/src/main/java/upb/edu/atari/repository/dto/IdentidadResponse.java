@@ -12,6 +12,7 @@ public record IdentidadResponse(
         boolean esGestor,
         EstadoHabilitacion habilitacion,
         boolean puedeReservar,
-        Instant suspendidoHasta
+        Instant suspendidoHasta,
+        Instant proximaSuspensionEn
 ) {
 }

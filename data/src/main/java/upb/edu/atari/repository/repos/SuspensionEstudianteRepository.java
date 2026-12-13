@@ -36,4 +36,26 @@ public class SuspensionEstudianteRepository {
                 .setParameter("estudianteId", estudianteId)
                 .setParameter("ahora", ahora).getSingleResult());
     }
+
+    public Optional<Instant> proximoInicio(UUID estudianteId, Instant ahora) {
+        return Optional.ofNullable(entityManager.createQuery("""
+                select min(suspension.inicio) from SuspensionEstudiante suspension
+                where suspension.estudianteId = :estudianteId and suspension.levantadaEn is null
+                    and suspension.inicio > :ahora
+                """, Instant.class)
+                .setParameter("estudianteId", estudianteId)
+                .setParameter("ahora", ahora).getSingleResult());
+    }
+
+    public boolean tieneSolapada(UUID estudianteId, Instant inicio, Instant fin) {
+        return !entityManager.createQuery("""
+                select suspension.id from SuspensionEstudiante suspension
+                where suspension.estudianteId = :estudianteId and suspension.levantadaEn is null
+                    and suspension.inicio < :fin and suspension.fin > :inicio
+                """, UUID.class)
+                .setParameter("estudianteId", estudianteId)
+                .setParameter("inicio", inicio)
+                .setParameter("fin", fin)
+                .setMaxResults(1).getResultList().isEmpty();
+    }
 }

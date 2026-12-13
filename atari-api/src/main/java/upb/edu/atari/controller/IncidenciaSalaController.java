@@ -58,11 +58,11 @@ public class IncidenciaSalaController {
     @ResponseStatus(HttpStatus.CREATED)
     public SuspensionEstudianteResponse suspender(@AuthenticationPrincipal UUID gestorId, @PathVariable UUID id,
                                                     @Valid @RequestBody Suspension datos) {
-        return incidencias.suspender(id, gestorId, datos.motivo(), datos.fin());
+        return incidencias.suspender(id, gestorId, datos.motivo(), datos.inicio(), datos.fin());
     }
 
     public record Registro(UUID id) {}
     public record Reporte(@NotNull Tipo tipo, @Size(max = 500) String detalle) {}
     public record Revision(@NotNull Boolean confirmar, @NotBlank @Size(max = 500) String motivo) {}
-    public record Suspension(@NotBlank @Size(max = 250) String motivo, @NotNull Instant fin) {}
+    public record Suspension(@NotBlank @Size(max = 250) String motivo, Instant inicio, @NotNull Instant fin) {}
 }

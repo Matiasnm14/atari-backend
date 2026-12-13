@@ -29,14 +29,20 @@ public class SuspensionEstudianteService {
         this.reloj = reloj;
     }
 
-    public SuspensionEstudianteResponse aplicar(UUID estudianteId, UUID gestorId, String motivo, Instant fin) {
+    public SuspensionEstudianteResponse aplicar(UUID estudianteId, UUID gestorId, String motivo, Instant inicio, Instant fin) {
         bloquearPerfil(estudianteId);
         var ahora = reloj.instant();
-        if (!fin.isAfter(ahora)) throw new FechaNoPermitidaException("El fin de la suspensión debe ser posterior a la hora actual.");
-        if (repository.vigenteHasta(estudianteId, ahora).isPresent()) {
-            throw new ConflictoCatalogoException("SUSPENSION_VIGENTE", "El estudiante ya tiene una suspensión vigente.");
+        var desde = inicio == null ? ahora : inicio;
+        if (desde.isBefore(ahora)) {
+            throw new FechaNoPermitidaException("El inicio programado debe ser posterior a la hora actual.");
         }
-        var entity = new SuspensionEstudiante(estudianteId, gestorId, motivo.strip(), ahora, fin);
+        if (!fin.isAfter(desde)) {
+            throw new FechaNoPermitidaException("El fin de la suspensión debe ser posterior al inicio.");
+        }
+        if (repository.tieneSolapada(estudianteId, desde, fin)) {
+            throw new ConflictoCatalogoException("SUSPENSION_SOLAPADA", "El estudiante ya tiene una suspensión en parte de ese período.");
+        }
+        var entity = new SuspensionEstudiante(estudianteId, gestorId, motivo.strip(), ahora, desde, fin);
         repository.crear(entity);
         return new SuspensionEstudianteResponse(entity);
     }
@@ -53,8 +59,8 @@ public class SuspensionEstudianteService {
                 .orElseThrow(RecursoNoEncontradoException::new);
         bloquearPerfil(entity.getEstudianteId());
         var ahora = reloj.instant();
-        if (entity.getLevantadaEn() != null || ahora.isBefore(entity.getInicio()) || !ahora.isBefore(entity.getFin())) {
-            throw new ConflictoCatalogoException("SUSPENSION_NO_VIGENTE", "Solo se puede levantar una suspensión vigente.");
+        if (entity.getLevantadaEn() != null || !ahora.isBefore(entity.getFin())) {
+            throw new ConflictoCatalogoException("SUSPENSION_NO_VIGENTE", "Solo se puede levantar una suspensión programada o vigente.");
         }
         entity.levantar(gestorId, motivo.strip(), ahora);
         return new SuspensionEstudianteResponse(entity);

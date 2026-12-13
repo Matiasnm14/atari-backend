@@ -121,7 +121,11 @@ La API de gestor expone `GET /api/gestion/reportes/reservas` con `desde` y `hast
 
 Con una sesión de estudiante, abre una sala y elige **Reportar una incidencia**. Puedes reportar mal uso o una sala reservada aparentemente vacía. El sistema registra la hora de envío y enlaza la reserva en curso si existe. Para reportar desuso debe haber una reserva en curso. Se requiere sesión para enviar el reporte y la identidad de quien lo envía queda fuera del registro.
 
-Con `DEMO-G01`, abre **Incidencias** y revisa el caso. Una incidencia confirmada con reserva asociada permite aplicar al titular una suspensión inmediata con motivo y hora de fin. El gestor puede levantarla con motivo. Durante la vigencia, el titular conserva el acceso a su cuenta y a sus reservas existentes, y se bloquea la creación o reprogramación de una reserva. Estas operaciones de incidencias y sanciones están habilitadas con los perfiles `demo` y `test`.
+### HU-13 · Suspensión temporal de demo
+
+Con `DEMO-G01`, abre **Incidencias** y revisa el caso. Si lo confirmas y tiene una reserva asociada, puedes suspender al titular con un motivo y una hora de fin. Deja vacío el inicio para aplicar la suspensión al guardar o indica una fecha y hora futuras. El gestor puede levantar una suspensión programada o vigente con un motivo. Se conservan el responsable y la fecha de cada acción.
+
+La suspensión rige desde el instante de inicio hasta el instante de fin, en hora de Bolivia. Durante ese tiempo, el titular conserva el acceso a su cuenta y sus reservas existentes. La creación y reprogramación se bloquean hasta el vencimiento o levantamiento. La cuenta recupera el permiso si sigue habilitada. Estas operaciones están disponibles en `demo` y `test`. Las causales y los permisos institucionales quedan sujetos a la aprobación de la UPB.
 
 Si el backend escucha en otro puerto, exporta `ATARI_API_URL` con su origen antes de preparar o abrir el frontend. Por ejemplo, `export ATARI_API_URL=http://127.0.0.1:8088`.
 

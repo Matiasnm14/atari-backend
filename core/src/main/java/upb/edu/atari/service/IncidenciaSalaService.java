@@ -64,14 +64,14 @@ public class IncidenciaSalaService {
         incidencia.revisar(confirmar ? Estado.confirmada : Estado.descartada, gestorId, motivo.strip(), reloj.instant());
     }
 
-    public SuspensionEstudianteResponse suspender(UUID id, UUID gestorId, String motivo, Instant fin) {
+    public SuspensionEstudianteResponse suspender(UUID id, UUID gestorId, String motivo, Instant inicio, Instant fin) {
         var incidencia = incidencias.bloquear(id).orElseThrow(RecursoNoEncontradoException::new);
         if (incidencia.getEstado() != Estado.confirmada || incidencia.getReservaId() == null || incidencia.getSuspensionId() != null) {
             throw new ConflictoCatalogoException("INCIDENCIA_NO_SANCIONABLE",
                     "La incidencia debe estar confirmada, asociada a una reserva y sin una suspensión registrada.");
         }
         var titular = reservas.buscarEstudianteId(incidencia.getReservaId()).orElseThrow(RecursoNoEncontradoException::new);
-        var suspension = suspensiones.aplicar(titular, gestorId, motivo, fin);
+        var suspension = suspensiones.aplicar(titular, gestorId, motivo, inicio, fin);
         incidencia.vincularSuspension(suspension.id());
         return suspension;
     }
