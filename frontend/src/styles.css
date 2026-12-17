@@ -705,7 +705,7 @@ fieldset.fila { align-items: end; }
     background-image:
       linear-gradient(180deg, color-mix(in srgb, var(--brand-primary) 88%, transparent),
         color-mix(in srgb, var(--brand-primary) 28%, transparent) 44%, var(--brand-primary)),
-      url('./assets/hilera.jpg');
+      url('./assets/campus-upb.webp');
     background-size: cover;
     background-position: center;
   }
